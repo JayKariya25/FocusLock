@@ -1,0 +1,39 @@
+# Local development. Production uses a managed PostgreSQL (see docs/ in Phase 8).
+#   docker compose up -d db db-test     # just the databases (run the API with uv locally)
+#   docker compose up --build           # everything, API on http://localhost:8000
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: focuslock
+      POSTGRES_PASSWORD: focuslock
+      POSTGRES_DB: focuslock
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U focuslock"]
+      interval: 2s
+      retries: 20
+
+  # Throwaway database for pytest; data lives in RAM.
+  db-test:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: focuslock
+      POSTGRES_PASSWORD: focuslock
+      POSTGRES_DB: focuslock_test
+    ports: ["5433:5432"]
+    tmpfs: [/var/lib/postgresql]
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://focuslock:focuslock@db:5432/focuslock
+    ports: ["8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
