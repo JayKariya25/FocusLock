@@ -8,12 +8,14 @@ My Android phone stays locked until my Mac verifies I've studied for my daily ta
 | Component | Status |
 |---|---|
 | [`backend/`](backend/) — FastAPI + PostgreSQL, study-day logic, OTP, events | Phase 1 ✅ |
-| `mac-agent/` — active app/URL + on-device face detection, heartbeat | Phase 2 |
+| [`mac-agent/`](mac-agent/) — menu bar app: active app/domain + on-device face detection, heartbeat | Phase 2 ✅ |
 | `web/` — React dashboard | Phase 3 |
 | `android/` — Kotlin lock (Device Owner + Lock Task Mode) | Phases 4–6 |
 
 ## Privacy
 
 Face detection runs **entirely on the Mac**. Webcam images are never stored, uploaded, or
-logged; the only thing that leaves the Mac is a number per minute (share of samples in which
-a face was present).
+logged: each frame is analysed in memory for "face present: yes/no" and discarded. Window
+titles are never read, and browser URLs are reduced to their domain. Per verified minute,
+only the timestamp, face-presence %, app name and domain leave the Mac. Details:
+[`mac-agent/README.md`](mac-agent/README.md#privacy).
