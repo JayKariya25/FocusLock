@@ -74,8 +74,8 @@ open ~/Applications/"FocusLock Agent.app"
 On first launch it:
 
 1. **Asks for Camera access.** Click Allow.
-2. **Opens "Pair this Mac…".** Enter the backend URL and a code from the dashboard.
-   (Until the dashboard exists in Phase 3, get one from `POST /api/v1/pairing/codes`.)
+2. **Opens "Pair this Mac…".** Enter the backend URL and a code from the dashboard
+   (Devices → Pair a Mac).
 3. **Asks for Automation access** the first time each browser is in front. Click OK.
 
 Why an `.app`? macOS only grants camera access to an app bundle with a usage description. A
