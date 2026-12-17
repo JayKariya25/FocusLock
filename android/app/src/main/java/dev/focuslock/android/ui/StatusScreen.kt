@@ -44,6 +44,9 @@ import dev.focuslock.android.core.Format
 import dev.focuslock.android.core.Labels
 import dev.focuslock.android.data.SyncSnapshot
 import dev.focuslock.android.data.api.StatusOut
+import dev.focuslock.android.lock.LockDecision
+import dev.focuslock.android.lock.LockEnforcer
+import dev.focuslock.android.lock.LockState
 import dev.focuslock.android.ui.theme.Amber500
 import java.time.Duration
 import java.time.Instant
@@ -60,12 +63,14 @@ fun StatusScreen(
     serverUrl: String,
     debug: Boolean,
     now: Instant,
+    lock: LockState = LockState(),
     onRefresh: () -> Unit,
     onRedeem: (String) -> Unit,
     onOtpEdited: () -> Unit,
     onForget: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val enforcing = lock.deviceOwner && snapshot.status?.let { showsLocked(lock, it) } == true
     val zone = Format.zoneOrDefault(snapshot.settings?.values?.timezone)
     Scaffold(
         topBar = {
@@ -80,7 +85,8 @@ fun StatusScreen(
                             onClick = { menu = false },
                             enabled = false,
                         )
-                        if (debug) {
+                        // Forgetting the pairing would unlock the phone, so not while it's locked.
+                        if (debug && !enforcing) {
                             DropdownMenuItem(
                                 text = { Text("Forget pairing (debug)") },
                                 onClick = { menu = false; onForget() },
@@ -117,13 +123,14 @@ fun StatusScreen(
                         else CircularProgressIndicator()
                     }
                 } else {
-                    Banner(
-                        "Preview: this version shows the lock state but doesn't lock the phone yet.",
-                        MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                    LockCard(status, snapshot, zone, now, otp.success)
+                    LockBanners(lock, snapshot)
+                    val locked = showsLocked(lock, status)
+                    LockCard(status, snapshot, zone, now, otp.success, locked, lock)
                     ProgressCard(status)
-                    if (status.lock.locked) OtpCard(otp, onRedeem, onOtpEdited)
+                    if (locked) {
+                        OtpCard(otp, onRedeem, onOtpEdited)
+                        if (lock.deviceOwner) LockedAppsCard(snapshot.settings?.values?.paymentAppPackage)
+                    }
                 }
                 SyncFooter(snapshot, pendingEvents, zone)
             }
@@ -132,14 +139,42 @@ fun StatusScreen(
 }
 
 @Composable
-private fun LockCard(status: StatusOut, snapshot: SyncSnapshot, zone: ZoneId, now: Instant, codeAccepted: Boolean) {
-    val locked = status.lock.locked
+private fun LockBanners(lock: LockState, snapshot: SyncSnapshot) {
+    if (lock.decision == LockDecision.Failsafe) {
+        val minutes = snapshot.settings?.values?.failsafeMinutes ?: LockEnforcer.DEFAULT_FAILSAFE_MINUTES
+        Banner(
+            "Failsafe unlock: no contact with the server for ${Format.minutes(minutes)}. The phone " +
+                "locks again as soon as it reconnects. This is logged and shows in the monthly report.",
+            Amber500.copy(alpha = 0.35f),
+            Modifier.testTag("failsafe-banner"),
+        )
+    }
+    if (!lock.deviceOwner) {
+        Banner(
+            "Lock not set up: FocusLock isn't this phone's Device Owner, so it shows the status " +
+                "but can't lock. See android/README.md → Device Owner setup.",
+            MaterialTheme.colorScheme.surfaceVariant,
+            Modifier.testTag("not-owner-banner"),
+        )
+    }
+}
+
+@Composable
+private fun LockCard(
+    status: StatusOut, snapshot: SyncSnapshot, zone: ZoneId, now: Instant, codeAccepted: Boolean,
+    locked: Boolean, lock: LockState,
+) {
+    val predicted = predictedLockLabel(lock, status)
     SectionCard(title = null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (locked) "🔒" else "🔓", fontSize = 40.sp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    Labels.lockReason(status.lock.reason),
+                    when {
+                        predicted != null -> predicted
+                        lock.decision == LockDecision.Failsafe -> "Failsafe unlock"
+                        else -> Labels.lockReason(status.lock.reason)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("lock-reason"),
@@ -153,7 +188,7 @@ private fun LockCard(status: StatusOut, snapshot: SyncSnapshot, zone: ZoneId, no
             AssistChip(onClick = {}, label = { Text(Labels.dayStatus(status.day.status)) })
         }
         val until = status.lock.unlockedUntil
-        if (status.lock.reason == "EMERGENCY_UNLOCK" && until != null) {
+        if (status.lock.reason == "EMERGENCY_UNLOCK" && until != null && predicted == null) {
             val left = Duration.between(snapshot.clock.now(now), until)
             Text(
                 (if (codeAccepted) "Code accepted. " else "") +

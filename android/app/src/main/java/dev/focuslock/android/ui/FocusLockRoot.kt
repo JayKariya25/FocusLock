@@ -26,17 +26,20 @@ fun FocusLockRoot(vm: MainViewModel, defaultServerUrl: String, defaultDeviceName
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val device = state.device
+        // Offered only while unpaired, when FocusLock enforces nothing anyway.
+        val removeOwner = if (state.lock.deviceOwner) vm::removeDeviceOwner else null
         when {
             device == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            device.revoked -> RevokedScreen(onPairAgain = vm::pairAgain)
+            device.revoked -> RevokedScreen(onPairAgain = vm::pairAgain, onRemoveOwner = removeOwner)
             device.pairing == null -> PairScreen(
                 defaultUrl = device.lastServerUrl ?: defaultServerUrl,
                 defaultName = device.lastDeviceName ?: defaultDeviceName,
                 ui = state.pair,
                 onEdited = vm::clearPairError,
                 onPair = vm::pair,
+                onRemoveOwner = removeOwner,
             )
             else -> StatusScreen(
                 snapshot = state.snapshot,
@@ -47,6 +50,7 @@ fun FocusLockRoot(vm: MainViewModel, defaultServerUrl: String, defaultDeviceName
                 serverUrl = device.pairing.serverUrl,
                 debug = debug,
                 now = now,
+                lock = state.lock,
                 onRefresh = vm::refreshAsync,
                 onRedeem = vm::redeem,
                 onOtpEdited = vm::clearOtpMessage,

@@ -8,6 +8,8 @@ import dev.focuslock.android.data.FocusLockRepository
 import dev.focuslock.android.data.SyncSnapshot
 import dev.focuslock.android.data.api.ApiException
 import dev.focuslock.android.data.local.DeviceState
+import dev.focuslock.android.lock.LockState
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,10 +31,13 @@ data class UiState(
     val refreshing: Boolean = false,
     val pair: PairUi = PairUi(),
     val otp: OtpUi = OtpUi(),
+    val lock: LockState = LockState(),
 )
 
 class MainViewModel(
     private val repo: FocusLockRepository,
+    lockState: Flow<LockState>,
+    private val releaseDeviceOwner: () -> Unit,
     private val allowCleartext: Boolean,
 ) : ViewModel() {
     private val refreshing = MutableStateFlow(false)
@@ -41,9 +46,9 @@ class MainViewModel(
 
     val state: StateFlow<UiState> = combine(
         repo.device, repo.snapshot, repo.pendingEvents, refreshing,
-        combine(pair, otp, ::Pair),
-    ) { device, snapshot, pending, isRefreshing, (pairUi, otpUi) ->
-        UiState(device, snapshot, pending, isRefreshing, pairUi, otpUi)
+        combine(pair, otp, lockState, ::Triple),
+    ) { device, snapshot, pending, isRefreshing, (pairUi, otpUi, lock) ->
+        UiState(device, snapshot, pending, isRefreshing, pairUi, otpUi, lock)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     /** Called every 15 s while the app is visible, and by pull-to-refresh / the menu. */
@@ -118,13 +123,20 @@ class MainViewModel(
         viewModelScope.launch { repo.forget() }
     }
 
+    /** "Remove Device Owner": only offered while the phone isn't paired (nothing to enforce). */
+    fun removeDeviceOwner() {
+        if (state.value.device?.pairing == null) releaseDeviceOwner()
+    }
+
     class Factory(
         private val repo: FocusLockRepository,
+        private val lockState: Flow<LockState>,
+        private val releaseDeviceOwner: () -> Unit,
         private val allowCleartext: Boolean,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            MainViewModel(repo, allowCleartext) as T
+            MainViewModel(repo, lockState, releaseDeviceOwner, allowCleartext) as T
     }
 }
 

@@ -47,6 +47,7 @@ fun PairScreen(
     defaultName: String,
     ui: PairUi,
     onEdited: () -> Unit = {},
+    onRemoveOwner: (() -> Unit)? = null,
     onPair: (url: String, code: String, name: String) -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf(defaultUrl) }
@@ -124,6 +125,7 @@ fun PairScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (onRemoveOwner != null) RemoveDeviceOwnerButton(onRemoveOwner)
     }
 }
 
@@ -133,7 +135,7 @@ private val PairingCodeDash = OutputTransformation {
 }
 
 @Composable
-fun RevokedScreen(onPairAgain: () -> Unit) {
+fun RevokedScreen(onPairAgain: () -> Unit, onRemoveOwner: (() -> Unit)? = null) {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -145,5 +147,13 @@ fun RevokedScreen(onPairAgain: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Button(onClick = onPairAgain, modifier = Modifier.fillMaxWidth()) { Text("Pair again") }
+        if (onRemoveOwner != null) {
+            Text(
+                "The phone is unlocked. To take FocusLock off it completely, remove its Device " +
+                    "Owner role, then uninstall it from Settings → Apps.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            RemoveDeviceOwnerButton(onRemoveOwner)
+        }
     }
 }
