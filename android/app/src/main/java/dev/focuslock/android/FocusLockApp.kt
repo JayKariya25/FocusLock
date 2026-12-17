@@ -15,5 +15,7 @@ class FocusLockApp : Application(), RepositoryOwner {
         container = AppContainer(this)
         // Harmless when unpaired: the worker returns immediately.
         container.syncScheduler.schedule()
+        // Applies the lock right away (also after a reboot or update) and keeps it applied.
+        container.lockEnforcer.start()
     }
 }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only. See docs/RECOVERY.md. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- testOnly lets `adb shell dpm remove-active-admin` remove Device Owner without the
+         app's help (recovery step 3). It also means adb installs need -t. -->
+    <application android:testOnly="true" tools:ignore="TestOnly">
+
+        <!-- Kill switch + failsafe test. DUMP: only the adb shell can send these. -->
+        <receiver
+            android:name=".debug.DebugReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="dev.focuslock.android.debug.KILL_SWITCH" />
+                <action android:name="dev.focuslock.android.debug.ADD_OFFLINE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

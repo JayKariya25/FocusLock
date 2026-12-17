@@ -17,8 +17,8 @@ android {
         applicationId = "dev.focuslock.android"
         minSdk = 29
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Hosting is decided in Phase 8; release builds start with an empty URL field.
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
