@@ -10,8 +10,9 @@ My Android phone stays locked until my Mac verifies I've studied for my daily ta
 | [`backend/`](backend/) — FastAPI + PostgreSQL, study-day logic, OTP, events | Phase 1 ✅ |
 | [`mac-agent/`](mac-agent/) — menu bar app: active app/domain + on-device face detection, heartbeat | Phase 2 ✅ |
 | [`web/`](web/) — React dashboard: Start Day, live progress, emergency OTP, settings, rules, contacts, devices | Phase 3 ✅ |
-| [`android/`](android/) — Kotlin + Compose app: pairing, live status, emergency code entry, offline queue | Phase 4 ✅ (doesn't lock yet) |
-| `android/` — the lock itself (Device Owner + Lock Task Mode), call screening | Phases 5–6 |
+| [`android/`](android/) — Kotlin + Compose app: pairing, live status, emergency code entry, offline queue | Phase 4 ✅ |
+| [`android/`](android/) — the lock: Device Owner + Lock Task Mode, allowlist, policies, failsafe, debug kill switch ([recovery](docs/RECOVERY.md)) | Phase 5 ✅ |
+| `android/` — call screening, emergency contacts | Phase 6 |
 
 ## Privacy
 
