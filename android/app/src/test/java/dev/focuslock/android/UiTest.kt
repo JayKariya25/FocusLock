@@ -16,7 +16,10 @@ import dev.focuslock.android.data.SyncSnapshot
 import dev.focuslock.android.data.api.ApiJson
 import dev.focuslock.android.data.api.SettingsOut
 import dev.focuslock.android.data.api.StatusOut
+import dev.focuslock.android.lock.LockDecision
+import dev.focuslock.android.lock.LockState
 import dev.focuslock.android.ui.OtpUi
+import dev.focuslock.android.ui.RevokedScreen
 import dev.focuslock.android.ui.PairScreen
 import dev.focuslock.android.ui.PairUi
 import dev.focuslock.android.ui.StatusScreen
@@ -40,12 +43,16 @@ class UiTest {
         lastError = if (offline) "timeout" else null,
     )
 
-    private fun showStatus(snap: SyncSnapshot, otp: OtpUi = OtpUi(), now: Instant = T0, onRedeem: (String) -> Unit = {}) {
+    private fun showStatus(
+        snap: SyncSnapshot, otp: OtpUi = OtpUi(), now: Instant = T0, lock: LockState = LockState(),
+        debug: Boolean = false, onRedeem: (String) -> Unit = {},
+    ) {
         compose.setContent {
             FocusLockTheme {
                 StatusScreen(
                     snapshot = snap, pendingEvents = 0, refreshing = false, otp = otp,
-                    deviceName = "Pixel 8", serverUrl = "http://10.0.2.2:8000", debug = false, now = now,
+                    deviceName = "Pixel 8", serverUrl = "http://10.0.2.2:8000", debug = debug, now = now,
+                    lock = lock,
                     onRefresh = {}, onRedeem = onRedeem, onOtpEdited = {}, onForget = {},
                 )
             }
@@ -75,7 +82,7 @@ class UiTest {
 
     @Test fun lockedShowsProgressAndTheCodeEntry() {
         var redeemed: String? = null
-        showStatus(snapshot(statusJson(debtRequired = 60, debtDone = 30, targetDone = 0))) { redeemed = it }
+        showStatus(snapshot(statusJson(debtRequired = 60, debtDone = 30, targetDone = 0)), onRedeem = { redeemed = it })
         compose.onNodeWithText("Locked — study in progress").assertIsDisplayed()
         compose.onNodeWithText("Yesterday's debt").assertIsDisplayed()
         compose.onNodeWithText("0:30 / 1:00").assertIsDisplayed()
@@ -113,5 +120,50 @@ class UiTest {
         compose.onNodeWithTag("offline-banner").assertIsDisplayed()
         compose.onNodeWithText("showing status from 11:30 (30 min ago)", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("sync-footer").assertTextContains("Synced 11:30")
+    }
+
+    // --- Phase 5: lock ----------------------------------------------------------------------
+
+    @Test fun withoutDeviceOwnerSaysTheLockIsNotSetUp() {
+        showStatus(snapshot(statusJson()))
+        compose.onNodeWithTag("not-owner-banner").assertIsDisplayed()
+        compose.onNodeWithTag("open-dialer").assertDoesNotExist()
+    }
+
+    @Test fun lockedAsOwnerOffersThePhoneApp() {
+        showStatus(snapshot(statusJson()), lock = LockState(LockDecision.Locked, deviceOwner = true))
+        compose.onNodeWithTag("not-owner-banner").assertDoesNotExist()
+        compose.onNodeWithTag("open-dialer").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No payment app is set", substring = true).assertExists()
+    }
+
+    @Test fun forgetIsHiddenWhileLocked() {
+        showStatus(snapshot(statusJson()), lock = LockState(LockDecision.Locked, deviceOwner = true), debug = true)
+        compose.onNodeWithText("⋮").performClick()
+        compose.onNodeWithText("Forget pairing (debug)").assertDoesNotExist()
+    }
+
+    @Test fun emergencyWindowOverShowsLockedBeforeTheServerConfirms() {
+        val snap = snapshot(statusJson(locked = false, reason = "EMERGENCY_UNLOCK", unlockedUntil = "2026-12-15T06:10:00Z"))
+        showStatus(snap, now = T0.plusSeconds(700), lock = LockState(LockDecision.Locked, deviceOwner = true))
+        compose.onNodeWithText("Locked again: the emergency window is over").assertIsDisplayed()
+        compose.onNodeWithTag("emergency-countdown").assertDoesNotExist()
+        compose.onNodeWithTag("otp-field").assertExists()
+    }
+
+    @Test fun failsafeBannerAndNoCodeEntry() {
+        showStatus(snapshot(statusJson(), offline = true), lock = LockState(LockDecision.Failsafe, deviceOwner = true))
+        compose.onNodeWithTag("failsafe-banner").assertIsDisplayed()
+        compose.onNodeWithText("Failsafe unlock").assertIsDisplayed()
+        compose.onNodeWithTag("otp-field").assertDoesNotExist()
+    }
+
+    @Test fun revokedScreenOffersRemovingDeviceOwnerWithConfirmation() {
+        var removed = false
+        compose.setContent { FocusLockTheme { RevokedScreen(onPairAgain = {}, onRemoveOwner = { removed = true }) } }
+        compose.onNodeWithTag("remove-owner").performClick()
+        assertEquals(false, removed)
+        compose.onNodeWithText("Remove").performClick()
+        assertEquals(true, removed)
     }
 }
