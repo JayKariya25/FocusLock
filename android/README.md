@@ -3,7 +3,8 @@
 The phone side of FocusLock. Once it's the phone's **Device Owner**, it keeps the phone in
 **Lock Task Mode** until the Mac has verified enough study time. It pairs with the backend,
 shows why the phone is locked, accepts emergency codes, unlocks itself if the backend has been
-unreachable for too long (failsafe), and queues events offline.
+unreachable for too long (failsafe), filters calls while locked (only emergency contacts in
+and out, 112 always), and queues events offline.
 
 > **Before setting up Device Owner on a real phone, read [`docs/RECOVERY.md`](../docs/RECOVERY.md)
 > and do its checklist.** Do everything on the emulator first.
@@ -11,7 +12,7 @@ unreachable for too long (failsafe), and queues events offline.
 | Screen | What it does |
 |---|---|
 | **Pair** | Server URL, the 8-character code from the dashboard (Devices → Pair a Phone), and a name for the phone |
-| **Lock screen / status** | Lock state and reason, two progress bars (yesterday's debt first, then today's target), and the emergency-unlock countdown. While locked it also shows the emergency-code field and buttons for the **phone app** and the **payment app** |
+| **Lock screen / status** | Lock state and reason, two progress bars (yesterday's debt first, then today's target), and the emergency-unlock countdown. While locked it also shows the emergency-code field, the **emergency contacts** with a Call button each, and buttons for the **phone app** and the **payment app** |
 | **Unpaired** | Shown when the dashboard revoked the phone. Offers "Pair again" and, if FocusLock is Device Owner, **Remove Device Owner** |
 
 ## Build and run
@@ -27,7 +28,7 @@ avdmanager create avd -n FocusLock_API37 -k "system-images;android-37.0;google_a
 
 cd android
 echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
-./gradlew testDebugUnitTest      # 75 JVM tests (Robolectric), no emulator needed
+./gradlew testDebugUnitTest      # 95 JVM tests (Robolectric), no emulator needed
 ./gradlew installDebug           # builds and installs on the running emulator/phone
 ```
 
@@ -92,10 +93,11 @@ To undo it, see [`docs/RECOVERY.md`](../docs/RECOVERY.md). In a debug build the 
 | Status bar clock/battery, power menu | shown / available | normal |
 | Safe mode, factory reset in Settings | blocked | allowed |
 | Uninstalling FocusLock | blocked | still blocked by Device Owner (see RECOVERY step 4) |
+| Calls | only emergency contacts, in and out; 112 always | normal, nothing logged |
+| Settings → Default apps | blocked (Android 14+) | still blocked while paired |
 
-- **Phone app:** the phone's default dialer (from `TelecomManager`), so incoming calls work and
-  112 can always be dialled. In Phase 5 *any* number can be dialled from it. Restricting
-  outgoing calls to emergency contacts is Phase 6.
+- **Phone app:** the phone's default dialer (from `TelecomManager`), so calls work and 112 can
+  always be dialled. Which numbers it can reach is limited by call filtering, below.
 - **Payment app:** the package set on the dashboard (Settings → payment app). If it isn't
   installed, it's skipped and the lock screen says so. Changing it on the dashboard takes
   effect the next day (the backend's anti-cheat rule).
@@ -139,6 +141,86 @@ sleep. The screen-on poll catches up before anyone can use the phone.
 **After a reboot or app update,** the boot receiver (and FocusLock being Home) brings the lock
 back as soon as you've unlocked the phone with your PIN.
 
+## Calls while locked (Phase 6)
+
+Call filtering uses two Android roles that you grant once, from the **"Turn on call filtering"**
+card on the status screen. It only appears while FocusLock is Device Owner and the phone is
+unlocked, because Android's role dialog can't open inside Lock Task Mode.
+
+| Role | Service | Job |
+|---|---|---|
+| Call screening ("Caller ID & spam app") | `call/FocusLockScreeningService` | decides before an incoming call rings |
+| Call redirection | `call/FocusLockRedirectionService` | decides before an outgoing call is placed |
+
+Both roles are exclusive, so granting them takes them away from the phone app's own spam filter.
+
+The rules (`call/CallScreener.kt`) only apply while the phone is **locked**. Unlocked or in
+failsafe, every call goes through and nothing is logged.
+
+| Call | While locked |
+|---|---|
+| Emergency number (112, 100, 108…), either way | always goes through. Android never even asks FocusLock about emergency calls |
+| Outgoing to an emergency contact | placed |
+| Outgoing to anyone else | cancelled, and FocusLock comes back with "That number can't be called while the phone is locked" |
+| Incoming from a stranger or a hidden number | doesn't ring; it's in the phone's call log afterwards (Android files it under "blocked") |
+| Incoming from an emergency contact | doesn't ring, **unless** it's their 2nd call (`repeat_call_threshold`, 2 or 3) within 3 min (`repeat_call_window_seconds`). All the calls have to fall inside one window. The ones that ring open the phone app's full answer screen |
+
+**Why the answer screen is opened by FocusLock.** While the phone is in use, the phone app shows
+an incoming call as a notification banner, and Lock Task Mode hides notifications. So a call
+that is allowed to ring would ring with no way to answer it. FocusLock therefore calls
+`TelecomManager.showInCallScreen`, which needs `READ_PHONE_STATE`. FocusLock grants itself
+that permission as Device Owner (no prompt) and uses it for nothing else.
+
+**Matching numbers.** Contacts are stored as `+919812345678`. Caller ID can arrive as
+`+91 98123 45678`, `0091…`, `098123 45678` or `9812345678`:
+
+- International forms must match exactly.
+- A national form matches if it's the end of the contact's number, at least 7 digits long, and
+  what's left over (the country code) is 1–3 digits. (`call/PhoneNumbers.kt`)
+
+**Contacts on the phone.** They're fetched with the settings whenever `config_version` changes
+(adding or removing a contact bumps it), so a change on the dashboard reaches the phone within
+about a minute. New contacts work right away. Offline, the phone uses its cached list.
+
+**What the backend hears.** Every decision made while locked is queued in the outbox
+(`direction` + `outcome`):
+
+| Outcome | Incoming | Outgoing |
+|---|---|---|
+| `REJECTED` | silenced | cancelled |
+| `RANG_THROUGH` | a contact's repeat call | call to a contact |
+| `EMERGENCY_SERVICE` | emergency callback | emergency call |
+
+Only emergency contacts' numbers are sent. A stranger's call is counted without the number,
+and the backend drops it too if an older build sends one. The dashboard shows the list under
+**Contacts → Calls while locked**.
+
+**Keeping the roles.** Once both roles are granted, FocusLock blocks Settings → Default apps
+(`DISALLOW_CONFIG_DEFAULT_APPS`, Android 14+) for as long as it's Device Owner and paired, so
+the roles can't be switched off between locks. This also blocks changing the default browser,
+launcher or SMS app. Revoking, the kill switch and `dpm remove-active-admin` all lift it (see
+[`docs/RECOVERY.md`](../docs/RECOVERY.md)). On Android 13 it can't be blocked. If a role goes
+missing while locked, the lock screen warns that calls aren't being filtered.
+
+**Fails open.** If screening throws an error or takes longer than 3 s, the call goes through.
+Missing an emergency because of a bug is worse than one call getting through.
+
+### Testing calls on the emulator
+
+The emulator's console can simulate incoming calls:
+
+```bash
+adb emu gsm call +15550001111   # stranger: silenced
+adb emu gsm call 09812345678    # a contact (+919812345678): 1st silenced…
+adb emu gsm call 09812345678    # …2nd within 3 min rings, with the answer screen
+adb emu gsm cancel 09812345678  # hang up
+adb shell dumpsys telecom | grep SCREENING_COMPLETED   # what FocusLock decided
+```
+
+For outgoing calls, use the lock screen's Call buttons or the Phone button and dial.
+`adb shell am start -a android.intent.action.CALL` doesn't work while locked: it goes through
+a system screen that isn't on the allowlist. **On a real phone, don't test with 112.**
+
 ### Testing the lock on the emulator
 
 Debug builds have two `adb`-only broadcasts (the receiver requires the `DUMP` permission,
@@ -165,7 +247,7 @@ adb logcat -s FocusLockLock FocusLockKill FocusLockService
 - **Lock service** (Device Owner only): every 60 s, on screen-on, and when the network comes
   back.
 - **WorkManager** every 15 min as a backup, and for phones without Device Owner.
-- **Settings** (`GET /settings`) are fetched only when `config_version` in `/state` changes.
+- **Settings and contacts** (`GET /settings`, `GET /contacts`) are fetched only when `config_version` in `/state` changes.
 - **Offline:** the last status is cached in Room and shown with a banner, "Can't reach the
   server — showing status from 16:54 (3 min ago)".
 - **Countdowns use the server's clock.** Each response's `server_time` gives the phone's clock
@@ -175,7 +257,7 @@ adb logcat -s FocusLockLock FocusLockKill FocusLockService
 ### Offline queue
 
 Room table `outbox`. It holds events the backend must hear about even if the phone was
-offline: failsafe unlocks (now) and screened calls (Phase 6). They are sent with
+offline: failsafe unlocks and calls screened while locked. They are sent with
 `POST /events/sync`:
 
 - In order, in batches of 200. Each event has a `client_event_id` (UUID), so re-sending is
@@ -194,8 +276,9 @@ offline: failsafe unlocks (now) and screened calls (Phase 6). They are sent with
   Keystore** key, and stored in DataStore. **Backups are disabled.**
 - The app stores only the token, the server URL, the phone's name, the last status/settings,
   the failsafe timer and the queue.
-- **Permissions:** internet, network state, boot completed, foreground service. It has no
-  access to contacts, location, the camera or your files. (Phase 6 adds call screening.)
+- **Permissions:** internet, network state, boot completed, foreground service, and phone state
+  (only to open the answer screen, see above). It has no access to your contacts app, call
+  log, location, camera or files. Call screening and redirection come from roles you grant.
 - The phone **can't change settings**. That's dashboard-only, by design.
 - **Ways to escape the lock are deliberately limited:**
   - The emergency code, the failsafe and revoking on the dashboard all work in any build and
@@ -204,10 +287,13 @@ offline: failsafe unlocks (now) and screened calls (Phase 6). They are sent with
   - "Forget pairing (debug)" is hidden while the phone is locked.
   - The `adb` kill switch exists only in debug builds.
 
-## Known limits (Phase 5)
+## Known limits (Phase 6)
 
-- Outgoing calls aren't restricted yet: the dialer can call any number. Phase 6 limits them to
-  emergency contacts (emergency numbers always work).
+- Call filtering was tested with the emulator's simulated phone network, not real calls.
+  Phone apps other than Google's (Samsung, Xiaomi) may behave differently in Lock Task Mode.
+- The phone app's in-call screen may offer "Message" (quick SMS reply). It only works if the
+  messaging app is on the allowlist.
+- On Android 13, the call roles can be switched off in Settings while the phone is unlocked.
 - The release build compiles and passes lint, but has only been run as a debug build. Use the
   debug build on your phone for now, because it has the kill switch.
 - Tested on the API 37 emulator, not yet on a real phone. Some manufacturers (Xiaomi, Samsung)
@@ -223,8 +309,11 @@ offline: failsafe unlocks (now) and screened calls (Phase 6). They are sent with
 | `lock/DeviceController.kt` | `DevicePolicyManager` calls: Lock Task allowlist and features, restrictions, FocusLock as Home |
 | `lock/LockService.kt` | foreground service: 60 s polls, screen-on and network triggers |
 | `lock/BootReceiver.kt`, `admin/` | boot / update / Device Owner granted, then enforce |
+| `call/CallScreener.kt` | the call rules: locked?, emergency?, contact?, repeat-call window; logs decisions |
+| `call/PhoneNumbers.kt` | matches caller ID against contacts |
+| `call/FocusLock*Service.kt`, `call/CallRoles.kt` | the two Android services and their roles |
 | `src/debug/…/DebugReceiver.kt` | kill switch and failsafe test (debug builds only) |
-| `data/` | Retrofit API, Room (`outbox`, `sync_state`), DataStore + Keystore token, repository |
+| `data/` | Retrofit API, Room (`outbox`, `sync_state`, `recent_calls`; v2, auto-migrated from v1), DataStore + Keystore token, repository |
 | `sync/SyncWorker.kt` | WorkManager periodic job |
 | `core/` | formatting (account timezone), labels, pairing input, server clock |
 | `ui/` | Compose screens + `MainViewModel` |
