@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No classic device-admin policies: Lock Task Mode and user restrictions come from Device Owner. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

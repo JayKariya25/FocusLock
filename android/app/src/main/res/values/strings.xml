@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">FocusLock</string>
+    <string name="lock_service_channel">Lock status</string>
+    <string name="lock_service_title">FocusLock is active</string>
+    <string name="lock_service_text">Checks the study status about once a minute.</string>
 </resources>
