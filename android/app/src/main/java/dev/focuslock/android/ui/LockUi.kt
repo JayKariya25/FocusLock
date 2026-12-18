@@ -4,10 +4,14 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,10 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import dev.focuslock.android.core.Format
+import dev.focuslock.android.data.api.ContactOut
+import dev.focuslock.android.data.api.SettingsValues
 import dev.focuslock.android.data.api.StatusOut
 import dev.focuslock.android.lock.LockDecision
 import dev.focuslock.android.lock.LockState
@@ -64,10 +72,82 @@ fun LockedAppsCard(paymentPackage: String?) {
             else -> ""
         }
         Text(
-            "Emergency numbers like 112 always work.$paymentNote",
+            "The phone app can call your emergency contacts and emergency numbers like 112.$paymentNote",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** The lock screen's "Emergency contacts" (spec 4.6): one Call button per contact. */
+@Composable
+fun EmergencyContactsCard(contacts: List<ContactOut>?, settings: SettingsValues?, callFiltering: Boolean) {
+    val context = LocalContext.current
+    SectionCard(title = "Emergency contacts", modifier = Modifier.testTag("contacts-card")) {
+        if (contacts.isNullOrEmpty()) {
+            Text(
+                "No emergency contacts yet. Add them on the dashboard (Contacts).",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        contacts.orEmpty().forEach { c ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(c.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(c.phoneE164, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                // Opens the phone app with the number filled in; you press call there.
+                FilledTonalButton(
+                    onClick = { context.launch(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", c.phoneE164, null))) },
+                    modifier = Modifier.testTag("call-contact-${c.id}"),
+                ) { Text("📞 Call") }
+            }
+        }
+        if (callFiltering) {
+            val minutes = Format.minutes((settings?.repeatCallWindowSeconds ?: 180) / 60)
+            val nth = settings?.repeatCallThreshold ?: 2
+            Text(
+                "Only these numbers can call you or be called while locked. Their first call is " +
+                    "silenced; call #$nth within $minutes rings through.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Asks for the two call roles while the phone is unlocked. (While locked, Android's role
+ * dialog can't open: it belongs to a system app that isn't on the Lock Task allowlist.)
+ */
+@Composable
+fun CallFilteringCard(locked: Boolean, onSetUp: () -> Unit) {
+    if (locked) {
+        Banner(
+            "⚠️ Call filtering is off, so calls aren't filtered during this lock. Turn it on " +
+                "here once the phone is unlocked.",
+            MaterialTheme.colorScheme.errorContainer,
+            Modifier.testTag("call-filter-off"),
+        )
+        return
+    }
+    SectionCard(title = "Call filtering is off") {
+        Text(
+            "While locked, FocusLock lets only your emergency contacts (and 112) call or be " +
+                "called. Android will ask you to allow two things: call screening and call " +
+                "redirection.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Text(
+                "On this Android version FocusLock can't stop these from being switched off in " +
+                    "Settings → Default apps.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Button(onClick = onSetUp, modifier = Modifier.testTag("call-setup")) { Text("Turn on call filtering") }
     }
 }
 

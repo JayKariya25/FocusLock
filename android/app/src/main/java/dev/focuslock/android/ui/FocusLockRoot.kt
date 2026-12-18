@@ -15,7 +15,13 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 
 @Composable
-fun FocusLockRoot(vm: MainViewModel, defaultServerUrl: String, defaultDeviceName: String, debug: Boolean) {
+fun FocusLockRoot(
+    vm: MainViewModel,
+    defaultServerUrl: String,
+    defaultDeviceName: String,
+    debug: Boolean,
+    onSetUpCalls: () -> Unit = {},
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     // One-second tick for countdowns; only runs while this screen is composed.
     val now by produceState(Instant.now()) {
@@ -55,6 +61,8 @@ fun FocusLockRoot(vm: MainViewModel, defaultServerUrl: String, defaultDeviceName
                 onRedeem = vm::redeem,
                 onOtpEdited = vm::clearOtpMessage,
                 onForget = vm::forget,
+                onSetUpCalls = onSetUpCalls,
+                callBlocked = state.callBlocked,
             )
         }
     }

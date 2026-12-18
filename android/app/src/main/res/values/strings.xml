@@ -3,4 +3,5 @@
     <string name="lock_service_channel">Lock status</string>
     <string name="lock_service_title">FocusLock is active</string>
     <string name="lock_service_text">Checks the study status about once a minute.</string>
+    <string name="call_blocked">📵 That number can\'t be called while the phone is locked. You can call your emergency contacts below, and emergency numbers like 112.</string>
 </resources>

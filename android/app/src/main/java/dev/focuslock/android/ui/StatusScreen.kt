@@ -34,12 +34,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.focuslock.android.R
 import dev.focuslock.android.core.Format
 import dev.focuslock.android.core.Labels
 import dev.focuslock.android.data.SyncSnapshot
@@ -68,6 +70,8 @@ fun StatusScreen(
     onRedeem: (String) -> Unit,
     onOtpEdited: () -> Unit,
     onForget: () -> Unit,
+    onSetUpCalls: () -> Unit = {},
+    callBlocked: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
     val enforcing = lock.deviceOwner && snapshot.status?.let { showsLocked(lock, it) } == true
@@ -123,13 +127,26 @@ fun StatusScreen(
                         else CircularProgressIndicator()
                     }
                 } else {
+                    if (callBlocked) {
+                        Banner(
+                            stringResource(R.string.call_blocked),
+                            MaterialTheme.colorScheme.errorContainer,
+                            Modifier.testTag("call-blocked-banner"),
+                        )
+                    }
                     LockBanners(lock, snapshot)
                     val locked = showsLocked(lock, status)
                     LockCard(status, snapshot, zone, now, otp.success, locked, lock)
                     ProgressCard(status)
+                    if (lock.deviceOwner && !lock.callFiltering) {
+                        CallFilteringCard(locked = locked, onSetUp = onSetUpCalls)
+                    }
                     if (locked) {
                         OtpCard(otp, onRedeem, onOtpEdited)
-                        if (lock.deviceOwner) LockedAppsCard(snapshot.settings?.values?.paymentAppPackage)
+                        if (lock.deviceOwner) {
+                            EmergencyContactsCard(snapshot.contacts, snapshot.settings?.values, lock.callFiltering)
+                            LockedAppsCard(snapshot.settings?.values?.paymentAppPackage)
+                        }
                     }
                 }
                 SyncFooter(snapshot, pendingEvents, zone)

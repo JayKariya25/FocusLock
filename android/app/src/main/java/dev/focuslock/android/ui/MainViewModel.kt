@@ -9,6 +9,8 @@ import dev.focuslock.android.data.SyncSnapshot
 import dev.focuslock.android.data.api.ApiException
 import dev.focuslock.android.data.local.DeviceState
 import dev.focuslock.android.lock.LockState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +34,8 @@ data class UiState(
     val pair: PairUi = PairUi(),
     val otp: OtpUi = OtpUi(),
     val lock: LockState = LockState(),
+    /** A call was just refused because the phone is locked (shown for a few seconds). */
+    val callBlocked: Boolean = false,
 )
 
 class MainViewModel(
@@ -43,12 +47,14 @@ class MainViewModel(
     private val refreshing = MutableStateFlow(false)
     private val pair = MutableStateFlow(PairUi())
     private val otp = MutableStateFlow(OtpUi())
+    private val callBlocked = MutableStateFlow(false)
+    private var callBlockedJob: Job? = null
 
     val state: StateFlow<UiState> = combine(
         repo.device, repo.snapshot, repo.pendingEvents, refreshing,
-        combine(pair, otp, lockState, ::Triple),
-    ) { device, snapshot, pending, isRefreshing, (pairUi, otpUi, lock) ->
-        UiState(device, snapshot, pending, isRefreshing, pairUi, otpUi, lock)
+        combine(pair, otp, lockState, callBlocked, ::Extras),
+    ) { device, snapshot, pending, isRefreshing, extras ->
+        UiState(device, snapshot, pending, isRefreshing, extras.pair, extras.otp, extras.lock, extras.callBlocked)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     /** Called every 15 s while the app is visible, and by pull-to-refresh / the menu. */
@@ -107,6 +113,15 @@ class MainViewModel(
         }
     }
 
+    fun showCallBlocked() {
+        callBlockedJob?.cancel()
+        callBlocked.value = true
+        callBlockedJob = viewModelScope.launch {
+            delay(CALL_BLOCKED_MS)
+            callBlocked.value = false
+        }
+    }
+
     fun clearPairError() {
         if (pair.value.error != null) pair.value = PairUi()
     }
@@ -128,6 +143,8 @@ class MainViewModel(
         if (state.value.device?.pairing == null) releaseDeviceOwner()
     }
 
+    private data class Extras(val pair: PairUi, val otp: OtpUi, val lock: LockState, val callBlocked: Boolean)
+
     class Factory(
         private val repo: FocusLockRepository,
         private val lockState: Flow<LockState>,
@@ -137,6 +154,10 @@ class MainViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             MainViewModel(repo, lockState, releaseDeviceOwner, allowCleartext) as T
+    }
+
+    private companion object {
+        const val CALL_BLOCKED_MS = 10_000L
     }
 }
 
