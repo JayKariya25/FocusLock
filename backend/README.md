@@ -79,6 +79,7 @@ immediate; adding an **allow** starts tomorrow and removing a **block** ends ton
 | dashboard | `POST /emergency/otp` | reason (≥ 20 chars) → 6-digit code, 5 min |
 | phone | `POST /emergency/redeem` | code → temporary unlock window |
 | dashboard | `GET /unlock-events` | log book |
+| dashboard | `GET /call-events` | calls screened while the phone was locked (only contacts' numbers are stored) |
 | phone | `POST /events/sync` | offline queue: failsafe unlocks + call log |
 | any / dashboard | `GET/PATCH /settings`, `GET/POST/DELETE /rules`, `GET/POST/DELETE /contacts` | configuration |
 

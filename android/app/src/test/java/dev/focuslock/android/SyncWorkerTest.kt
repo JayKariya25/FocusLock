@@ -73,11 +73,12 @@ class SyncWorkerTest {
     @Test fun refreshesStatusAndDrainsTheQueueInTheBackground() {
         runBlocking { app.repository.enqueueFailsafe(UUID.randomUUID(), T0, T0.plusSeconds(60)) }
         server.enqueue(json(200, statusJson()))
+        server.enqueue(json(200, contactsJson()))
         server.enqueue(json(200, settingsJson()))
         server.enqueue(json(200, """{"failsafe_upserted": 1, "calls_inserted": 0, "calls_duplicate": 0}"""))
 
         assertEquals(ListenableWorker.Result.success(), runWorker())
-        assertEquals(3, server.requestCount)
+        assertEquals(4, server.requestCount)
         runBlocking {
             assertEquals(0, app.repository.pendingEvents.first())
             assertTrue(app.repository.snapshot.first().status!!.lock.locked)

@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.focuslock.android.core.ServerClock
 import dev.focuslock.android.data.SyncSnapshot
 import dev.focuslock.android.data.api.ApiJson
+import dev.focuslock.android.data.api.ContactOut
 import dev.focuslock.android.data.api.SettingsOut
 import dev.focuslock.android.data.api.StatusOut
 import dev.focuslock.android.lock.LockDecision
@@ -39,13 +40,15 @@ class UiTest {
         statusAt = T0,
         clock = ServerClock(offsetMs),
         settings = ApiJson.decodeFromString<SettingsOut>(settingsJson()),
+        contacts = ApiJson.decodeFromString<List<ContactOut>>(contactsJson("Mom" to "+919812345678")),
         lastContactAt = T0,
         lastError = if (offline) "timeout" else null,
     )
 
     private fun showStatus(
         snap: SyncSnapshot, otp: OtpUi = OtpUi(), now: Instant = T0, lock: LockState = LockState(),
-        debug: Boolean = false, onRedeem: (String) -> Unit = {},
+        debug: Boolean = false, onRedeem: (String) -> Unit = {}, onSetUpCalls: () -> Unit = {},
+        callBlocked: Boolean = false,
     ) {
         compose.setContent {
             FocusLockTheme {
@@ -54,6 +57,7 @@ class UiTest {
                     deviceName = "Pixel 8", serverUrl = "http://10.0.2.2:8000", debug = debug, now = now,
                     lock = lock,
                     onRefresh = {}, onRedeem = onRedeem, onOtpEdited = {}, onForget = {},
+                    onSetUpCalls = onSetUpCalls, callBlocked = callBlocked,
                 )
             }
         }
@@ -156,6 +160,43 @@ class UiTest {
         compose.onNodeWithTag("failsafe-banner").assertIsDisplayed()
         compose.onNodeWithText("Failsafe unlock").assertIsDisplayed()
         compose.onNodeWithTag("otp-field").assertDoesNotExist()
+    }
+
+    @Test fun lockScreenListsEmergencyContactsWithACallButton() {
+        showStatus(snapshot(statusJson()), lock = LockState(LockDecision.Locked, deviceOwner = true, callFiltering = true))
+        compose.onNodeWithTag("contacts-card").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Mom").assertIsDisplayed()
+        compose.onNodeWithTag("call-contact-1").assertIsDisplayed()
+        compose.onNodeWithText("call #2 within 3 min rings through", substring = true).assertExists()
+        compose.onNodeWithTag("call-setup").assertDoesNotExist()
+        compose.onNodeWithTag("call-filter-off").assertDoesNotExist()
+    }
+
+    @Test fun noContactsCardWithoutTheLock() {
+        showStatus(snapshot(statusJson(locked = false, reason = "TARGET_MET", dayStatus = "MET")),
+            lock = LockState(LockDecision.Unlocked, deviceOwner = true, callFiltering = true))
+        compose.onNodeWithTag("contacts-card").assertDoesNotExist()
+    }
+
+    @Test fun unlockedWithoutCallRolesOffersToTurnFilteringOn() {
+        var asked = false
+        showStatus(snapshot(statusJson(locked = false, reason = "TARGET_MET", dayStatus = "MET")),
+            lock = LockState(LockDecision.Unlocked, deviceOwner = true), onSetUpCalls = { asked = true })
+        compose.onNodeWithTag("call-setup").performScrollTo().performClick()
+        assertEquals(true, asked)
+    }
+
+    @Test fun blockedCallIsExplained() {
+        showStatus(snapshot(statusJson()), lock = LockState(LockDecision.Locked, deviceOwner = true, callFiltering = true),
+            callBlocked = true)
+        compose.onNodeWithTag("call-blocked-banner").assertIsDisplayed()
+        compose.onNodeWithText("can't be called while the phone is locked", substring = true).assertExists()
+    }
+
+    @Test fun lockedWithoutCallRolesWarns() {
+        showStatus(snapshot(statusJson()), lock = LockState(LockDecision.Locked, deviceOwner = true))
+        compose.onNodeWithTag("call-filter-off").assertIsDisplayed()
+        compose.onNodeWithTag("call-setup").assertDoesNotExist()
     }
 
     @Test fun revokedScreenOffersRemovingDeviceOwnerWithConfirmation() {

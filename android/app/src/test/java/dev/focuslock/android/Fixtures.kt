@@ -62,6 +62,10 @@ fun settingsJson(version: Int = 3, timezone: String = "Asia/Kolkata") = """
 }
 """.trimIndent()
 
+fun contactsJson(vararg contacts: Pair<String, String> = arrayOf("Mom" to "+919812345678")) =
+    contacts.mapIndexed { i, (name, phone) -> """{"id": ${i + 1}, "name": "$name", "phone_e164": "$phone"}""" }
+        .joinToString(prefix = "[", postfix = "]")
+
 fun claimJson(kind: String = "ANDROID") = """
 {"device": {"id": 7, "kind": "$kind", "name": "Pixel 8", "created_at": "2026-12-15T06:00:00Z",
  "last_seen_at": "2026-12-15T06:00:00Z", "revoked_at": null},

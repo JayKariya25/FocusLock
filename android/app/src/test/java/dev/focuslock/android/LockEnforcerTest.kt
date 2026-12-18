@@ -42,6 +42,9 @@ class FakeController(var owner: Boolean = true) : DeviceController {
     override fun releaseDeviceOwner() { calls += "release"; owner = false }
     var homeReleased = 0
     override fun releaseHome() { homeReleased++ }
+    /** Every setDefaultAppsLocked call, in order. */
+    val defaultApps = mutableListOf<Boolean>()
+    override fun setDefaultAppsLocked(locked: Boolean) { defaultApps += locked }
     override fun isInLockTask() = inLockTask
     override fun showLockScreen() { calls += "show"; inLockTask = true }
 }
@@ -59,6 +62,7 @@ class LockEnforcerTest {
     private var elapsedMs = 0L
     private var boot = 1
     private var active: Boolean? = null
+    private var roles = false
 
     @Before fun setUp() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -73,6 +77,7 @@ class LockEnforcerTest {
             LockStore(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("lock.preferences_pb") }),
             scope, elapsed = { elapsedMs }, bootCount = { boot }, now = { wall },
             onActive = { active = it },
+            callRolesHeld = { roles },
         )
     }
 
@@ -216,6 +221,34 @@ class LockEnforcerTest {
         failed()
         runBlocking { enforcer.addOfflineTime(180) }
         assertEquals(LockDecision.Failsafe, enforcer.state.value.decision)
+    }
+
+    @Test fun defaultAppsAreBlockedOnceTheCallRolesAreHeld() {
+        paired(); contact()
+        enforce()
+        assertEquals(listOf(false), controller.defaultApps) // roles not granted yet: prompt must work
+        assertFalse(enforcer.state.value.callFiltering)
+
+        roles = true
+        enforce()
+        assertTrue(enforcer.state.value.callFiltering)
+        // Stays on when the phone unlocks: it protects the roles between locks.
+        contact(statusJson(locked = false, reason = "TARGET_MET", dayStatus = "MET"))
+        enforce()
+        assertEquals(listOf(false, true), controller.defaultApps)
+
+        // Revoked: nothing to protect any more.
+        runBlocking { deviceStore.markRevoked() }
+        enforce()
+        assertEquals(listOf(false, true, false), controller.defaultApps)
+    }
+
+    @Test fun defaultAppsAreLeftAloneWithoutDeviceOwner() {
+        controller.owner = false
+        roles = true
+        paired(); contact()
+        enforce()
+        assertTrue(controller.defaultApps.isEmpty())
     }
 
     @Test fun releaseDeviceOwnerStopsEnforcing() {

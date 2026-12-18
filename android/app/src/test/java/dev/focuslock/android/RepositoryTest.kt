@@ -119,28 +119,33 @@ class RepositoryTest {
     @Test fun refreshCachesStatusAndFetchesSettingsOnlyWhenTheVersionChanges() = runBlocking {
         paired()
         server.enqueue(ok(statusJson(configVersion = 3)))
+        server.enqueue(ok(contactsJson()))
         server.enqueue(ok(settingsJson(version = 3)))
         assertEquals(RefreshOutcome.Ok, repo.refresh())
 
         val first = take()
         assertEquals("/api/v1/state", first.target)
         assertEquals("Bearer device.jwt.token", first.headers["Authorization"])
+        assertEquals("/api/v1/contacts", take().target)
         assertEquals("/api/v1/settings", take().target)
 
         val snap = repo.snapshot.first()
         assertTrue(snap.status!!.lock.locked)
         assertEquals("Asia/Kolkata", snap.settings!!.values.timezone)
+        assertEquals(listOf("Mom"), snap.contacts!!.map { it.name })
+        assertEquals("+919812345678", repo.contacts().single().phoneE164)
         assertEquals(T0, snap.lastContactAt)
         assertFalse(snap.offline)
 
-        // Same config_version → no second /settings call.
+        // Same config_version → no second /settings or /contacts call.
         server.enqueue(ok(statusJson(configVersion = 3)))
         repo.refresh()
         assertEquals("/api/v1/state", take().target)
-        assertEquals(3, server.requestCount)
+        assertEquals(4, server.requestCount)
 
         // Dashboard changed a setting → refetch.
         server.enqueue(ok(statusJson(configVersion = 4)))
+        server.enqueue(ok(contactsJson()))
         server.enqueue(ok(settingsJson(version = 4, timezone = "UTC")))
         repo.refresh()
         assertEquals("UTC", repo.snapshot.first().settings!!.values.timezone)
@@ -150,6 +155,7 @@ class RepositoryTest {
         paired()
         clockNow = Instant.parse("2026-12-15T05:58:00Z") // phone is 2 min behind
         server.enqueue(ok(statusJson(serverTime = "2026-12-15T06:00:00Z")))
+        server.enqueue(ok(contactsJson()))
         server.enqueue(ok(settingsJson()))
         repo.refresh()
         assertEquals(120_000L, repo.snapshot.first().clock.offsetMillis)
@@ -158,6 +164,7 @@ class RepositoryTest {
     @Test fun offlineKeepsTheLastStatusAndFlagsIt() = runBlocking {
         paired()
         server.enqueue(ok(statusJson(targetDone = 90)))
+        server.enqueue(ok(contactsJson()))
         server.enqueue(ok(settingsJson()))
         repo.refresh()
 
@@ -184,6 +191,7 @@ class RepositoryTest {
     @Test fun revokedTokenUnpairsThePhone() = runBlocking {
         paired()
         server.enqueue(ok(statusJson()))
+        server.enqueue(ok(contactsJson()))
         server.enqueue(ok(settingsJson()))
         repo.refresh()
 
@@ -233,9 +241,10 @@ class RepositoryTest {
 
     private fun refreshWithEvents(vararg syncResponses: MockResponse): RefreshOutcome = runBlocking {
         server.enqueue(ok(statusJson()))
+        server.enqueue(ok(contactsJson()))
         server.enqueue(ok(settingsJson()))
         syncResponses.forEach(server::enqueue)
-        repo.refresh().also { take(); take() } // skip /state and /settings
+        repo.refresh().also { take(); take(); take() } // skip /state, /contacts and /settings
     }
 
     private val synced = """{"failsafe_upserted": 1, "calls_inserted": 1, "calls_duplicate": 0}"""
@@ -278,7 +287,7 @@ class RepositoryTest {
 
         // batch refused → retried one by one: first accepted, second refused
         assertEquals(RefreshOutcome.Ok, refreshWithEvents(refused, ok(synced), refused))
-        assertEquals(5, server.requestCount)
+        assertEquals(6, server.requestCount) // state, contacts, settings + 3 syncs
         assertEquals(0, repo.pendingEvents.first())
     }
 
