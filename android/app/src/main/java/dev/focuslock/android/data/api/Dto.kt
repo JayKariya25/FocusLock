@@ -114,6 +114,16 @@ data class SettingsOut(
     val values: SettingsValues,
 )
 
+// --- emergency contacts ---------------------------------------------------------------------
+
+@Serializable
+data class ContactOut(
+    val id: Int,
+    val name: String,
+    /** Always international format, e.g. +919812345678 (the backend enforces it). */
+    @SerialName("phone_e164") val phoneE164: String,
+)
+
 // --- emergency + offline events --------------------------------------------------------------
 
 @Serializable

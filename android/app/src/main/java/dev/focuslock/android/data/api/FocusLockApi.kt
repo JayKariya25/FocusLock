@@ -15,6 +15,9 @@ interface FocusLockApi {
     @GET("settings")
     suspend fun settings(): SettingsOut
 
+    @GET("contacts")
+    suspend fun contacts(): List<ContactOut>
+
     @POST("emergency/redeem")
     suspend fun redeem(@Body body: OtpRedeemIn): StatusOut
 

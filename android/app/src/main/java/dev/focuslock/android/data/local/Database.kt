@@ -1,5 +1,6 @@
 package dev.focuslock.android.data.local
 
+import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -45,11 +46,40 @@ data class SyncStateEntity(
     @ColumnInfo(name = "server_offset_ms") val serverOffsetMs: Long = 0,
     @ColumnInfo(name = "settings_json") val settingsJson: String? = null,
     @ColumnInfo(name = "settings_version") val settingsVersion: Int? = null,
+    /** Emergency contacts (JSON list), fetched together with the settings. */
+    @ColumnInfo(name = "contacts_json") val contactsJson: String? = null,
     /** Last successful backend contact (wall clock, ms). Phase 5's failsafe timer reads this. */
     @ColumnInfo(name = "last_contact_at") val lastContactAt: Long? = null,
     @ColumnInfo(name = "last_attempt_at") val lastAttemptAt: Long? = null,
     @ColumnInfo(name = "last_error") val lastError: String? = null,
 )
+
+/**
+ * Incoming calls from emergency contacts while locked, for the repeat-call rule (spec 4.7).
+ * Only contacts' numbers are stored, and rows older than an hour are pruned.
+ */
+@Entity(tableName = "recent_calls", indices = [Index(value = ["number"])])
+data class RecentCallEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** The contact's E.164 number. */
+    val number: String,
+    @ColumnInfo(name = "at_ms") val atMs: Long,
+)
+
+@Dao
+interface RecentCallDao {
+    @Insert
+    suspend fun insert(call: RecentCallEntity)
+
+    @Query("SELECT COUNT(*) FROM recent_calls WHERE number = :number AND at_ms > :sinceMs")
+    suspend fun countSince(number: String, sinceMs: Long): Int
+
+    @Query("DELETE FROM recent_calls WHERE at_ms < :beforeMs")
+    suspend fun prune(beforeMs: Long)
+
+    @Query("DELETE FROM recent_calls")
+    suspend fun clear()
+}
 
 @Dao
 interface OutboxDao {
@@ -95,6 +125,9 @@ abstract class SyncStateDao {
     @Query("UPDATE sync_state SET settings_json = :json, settings_version = :version WHERE id = 0")
     protected abstract suspend fun updateSettings(json: String, version: Int)
 
+    @Query("UPDATE sync_state SET contacts_json = :json WHERE id = 0")
+    protected abstract suspend fun updateContacts(json: String)
+
     @Query("UPDATE sync_state SET last_contact_at = :at, last_attempt_at = :at, last_error = NULL WHERE id = 0")
     protected abstract suspend fun updateContact(at: Long)
 
@@ -115,6 +148,11 @@ abstract class SyncStateDao {
     }
 
     @Transaction
+    open suspend fun recordContacts(json: String) {
+        ensureRow(); updateContacts(json)
+    }
+
+    @Transaction
     open suspend fun recordContact(at: Long) {
         ensureRow(); updateContact(at)
     }
@@ -125,8 +163,15 @@ abstract class SyncStateDao {
     }
 }
 
-@Database(entities = [OutboxEntity::class, SyncStateEntity::class], version = 1, exportSchema = true)
+/** v2 (Phase 6): `sync_state.contacts_json` and `recent_calls`. */
+@Database(
+    entities = [OutboxEntity::class, SyncStateEntity::class, RecentCallEntity::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun outbox(): OutboxDao
     abstract fun syncState(): SyncStateDao
+    abstract fun recentCalls(): RecentCallDao
 }

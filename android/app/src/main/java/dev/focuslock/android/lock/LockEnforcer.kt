@@ -23,6 +23,8 @@ data class LockState(
     val deviceOwner: Boolean = false,
     /** Phone-on time without backend contact, for the failsafe. */
     val offlineMs: Long = 0,
+    /** FocusLock holds both call roles (screening + redirection), so calls are filtered. */
+    val callFiltering: Boolean = false,
 )
 
 /**
@@ -40,12 +42,15 @@ class LockEnforcer(
     private val now: () -> Instant = Instant::now,
     /** Called with true while there is something to enforce (paired + Device Owner). */
     private val onActive: (Boolean) -> Unit = {},
+    /** Whether FocusLock holds the call-screening and call-redirection roles. */
+    private val callRolesHeld: () -> Boolean = { false },
 ) {
     private val mutex = Mutex()
     private val _state = MutableStateFlow(LockState())
     val state: StateFlow<LockState> = _state.asStateFlow()
 
     private var applied: String? = null
+    private var defaultAppsLocked: Boolean? = null
     private var lastShownAt = Long.MIN_VALUE
     private var timer: Job? = null
 
@@ -91,13 +96,21 @@ class LockEnforcer(
         store.save(fs)
 
         val decision = LockPolicy.decide(paired, snap.status, serverNow, fs.active)
+        val roles = callRolesHeld()
         if (owner) {
             apply(decision, snap)
+            // Keep the call roles once granted. Not before: Android's role prompt needs it off.
+            val guard = enforcing && roles
+            if (guard != defaultAppsLocked) {
+                controller.setDefaultAppsLocked(guard)
+                defaultAppsLocked = guard
+            }
         } else {
             applied = null               // e.g. after the kill switch
+            defaultAppsLocked = null
             controller.releaseHome()     // e.g. after `dpm remove-active-admin`
         }
-        _state.value = LockState(decision, owner, fs.offlineMs)
+        _state.value = LockState(decision, owner, fs.offlineMs, roles)
         scheduleNextChange(snap, serverNow)
         onActive(enforcing)
         decision
@@ -113,6 +126,7 @@ class LockEnforcer(
     fun releaseDeviceOwner() {
         controller.releaseDeviceOwner()
         applied = null
+        defaultAppsLocked = null
         requestEnforce()
     }
 

@@ -6,6 +6,7 @@ import dev.focuslock.android.data.api.ApiClient
 import dev.focuslock.android.data.api.ApiException
 import dev.focuslock.android.data.api.ApiJson
 import dev.focuslock.android.data.api.CallIn
+import dev.focuslock.android.data.api.ContactOut
 import dev.focuslock.android.data.api.EventSyncIn
 import dev.focuslock.android.data.api.FailsafeIn
 import dev.focuslock.android.data.api.FocusLockApi
@@ -34,6 +35,8 @@ data class SyncSnapshot(
     val statusAt: Instant? = null,
     val clock: ServerClock = ServerClock(),
     val settings: SettingsOut? = null,
+    /** Emergency contacts; null until fetched once. */
+    val contacts: List<ContactOut>? = null,
     val lastContactAt: Instant? = null,
     val lastAttemptAt: Instant? = null,
     val lastError: String? = null,
@@ -71,6 +74,7 @@ class FocusLockRepository(
             statusAt = row.statusAt?.let(Instant::ofEpochMilli),
             clock = ServerClock(row.serverOffsetMs),
             settings = row.settingsJson?.let { decodeOrNull<SettingsOut>(it) },
+            contacts = row.contactsJson?.let { decodeOrNull<List<ContactOut>>(it) },
             lastContactAt = row.lastContactAt?.let(Instant::ofEpochMilli),
             lastAttemptAt = row.lastAttemptAt?.let(Instant::ofEpochMilli),
             lastError = row.lastError,
@@ -99,6 +103,7 @@ class FocusLockRepository(
         deviceStore.clear()
         db.syncState().clear()
         db.outbox().clear()
+        db.recentCalls().clear()
         cachedApi = null
     }
 
@@ -106,14 +111,20 @@ class FocusLockRepository(
 
     // --- sync ----------------------------------------------------------------------------------
 
-    /** Fetches `/state` (and `/settings` when the config changed), then drains the outbox. */
+    /**
+     * Fetches `/state` (and `/settings` + `/contacts` when the config changed: adding or
+     * removing a contact also bumps `config_version`), then drains the outbox.
+     */
     suspend fun refresh(): RefreshOutcome = mutex.withLock {
         val pairing = deviceStore.current() ?: return RefreshOutcome.NotPaired
         val api = apiFor(pairing)
         try {
             val status = fetchStatus { api.state() }
-            val cachedVersion = db.syncState().get()?.settingsVersion
-            if (cachedVersion != status.configVersion) {
+            val cached = db.syncState().get()
+            if (cached?.settingsVersion != status.configVersion || cached?.contactsJson == null) {
+                // Contacts first: settings_version is only advanced once both are stored.
+                val contacts = apiCall { api.contacts() }
+                db.syncState().recordContacts(ApiJson.encodeToString(contacts))
                 val settings = apiCall { api.settings() }
                 db.syncState().recordSettings(ApiJson.encodeToString(settings), settings.configVersion)
             }
@@ -152,6 +163,10 @@ class FocusLockRepository(
             payloadJson = ApiJson.encodeToString(payload), createdAt = now().toEpochMilli(),
         ))
     }
+
+    /** The cached emergency contacts (empty until fetched). */
+    suspend fun contacts(): List<ContactOut> =
+        db.syncState().get()?.contactsJson?.let { decodeOrNull<List<ContactOut>>(it) }.orEmpty()
 
     suspend fun enqueueCall(event: CallIn) {
         db.outbox().put(OutboxEntity(

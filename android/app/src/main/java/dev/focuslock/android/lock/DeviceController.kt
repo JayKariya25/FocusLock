@@ -2,12 +2,14 @@ package dev.focuslock.android.lock
 
 import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.UserManager
@@ -26,8 +28,15 @@ interface DeviceController {
     /** Removes every policy and leaves Lock Task Mode. FocusLock stays Device Owner. */
     fun applyUnlocked()
 
-    /** [applyUnlocked], then gives up Device Owner so FocusLock can be uninstalled. */
+    /** [applyUnlocked] + [setDefaultAppsLocked] off, then gives up Device Owner. */
     fun releaseDeviceOwner()
+
+    /**
+     * Blocks Settings → Default apps, so the call-screening and call-redirection roles can't
+     * be taken away from FocusLock between locks. Android 14+ only; a no-op before that.
+     * Independent of locked/unlocked: it stays on while the phone is paired.
+     */
+    fun setDefaultAppsLocked(locked: Boolean)
 
     /**
      * Without Device Owner: switches FocusLock's Home alias off if it's still on (e.g. after
@@ -60,6 +69,10 @@ class DpmDeviceController(context: Context) : DeviceController {
         dpm.setLockTaskFeatures(admin, LOCK_FEATURES)
         for (r in RESTRICTIONS) dpm.addUserRestriction(admin, r)
         dpm.setUninstallBlocked(admin, app.packageName, true)
+        // Lock Task Mode hides notifications, including the phone app's incoming-call banner,
+        // so a call allowed to ring needs its full screen opened (see FocusLockScreeningService).
+        dpm.setPermissionGrantState(admin, app.packageName, Manifest.permission.READ_PHONE_STATE,
+            DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
         // FocusLock is Home while locked, so it comes back after a reboot or the Home button.
         app.packageManager.setComponentEnabledSetting(
             homeAlias, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP,
@@ -89,9 +102,20 @@ class DpmDeviceController(context: Context) : DeviceController {
     override fun releaseDeviceOwner() {
         if (!isDeviceOwner) return
         applyUnlocked()
+        setDefaultAppsLocked(false)
         @Suppress("DEPRECATION") // still the only way for a Device Owner to step down by itself
         dpm.clearDeviceOwnerApp(app.packageName)
         Log.i(TAG, "Device Owner released")
+    }
+
+    override fun setDefaultAppsLocked(locked: Boolean) {
+        if (!isDeviceOwner || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        if (locked) {
+            dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_DEFAULT_APPS)
+        } else {
+            dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_DEFAULT_APPS)
+        }
+        Log.i(TAG, "Default apps ${if (locked) "blocked" else "allowed"}")
     }
 
     override fun releaseHome() {
