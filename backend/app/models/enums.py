@@ -40,7 +40,13 @@ class CallDirection(StrEnum):
 
 
 class CallOutcome(StrEnum):
-    REJECTED = "REJECTED"                    # silently rejected, logged as missed
-    RANG_THROUGH = "RANG_THROUGH"            # emergency contact's repeat call allowed
-    EMERGENCY_SERVICE = "EMERGENCY_SERVICE"  # 112 etc.
-    ALLOWED_UNLOCKED = "ALLOWED_UNLOCKED"    # phone was unlocked at the time
+    """What happened to a call while the phone was locked (calls aren't logged otherwise).
+
+    REJECTED: incoming silenced and shown as missed, or outgoing cancelled.
+    RANG_THROUGH: incoming repeat call from a contact, or outgoing call to a contact.
+    """
+
+    REJECTED = "REJECTED"
+    RANG_THROUGH = "RANG_THROUGH"
+    EMERGENCY_SERVICE = "EMERGENCY_SERVICE"  # 112 etc., always allowed
+    ALLOWED_UNLOCKED = "ALLOWED_UNLOCKED"    # reserved: the phone app doesn't log unlocked calls

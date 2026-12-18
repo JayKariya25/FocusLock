@@ -73,3 +73,47 @@ def test_contacts_crud(api):
     assert len(api.client.get("/api/v1/contacts", headers=api.android).json()) == 1
     assert api.client.delete(f"/api/v1/contacts/{r.json()['id']}",
                              headers=api.user).status_code == 204
+
+
+def _call(when, outcome="REJECTED", number=None, direction="INCOMING"):
+    return {"client_event_id": str(uuid.uuid4()), "occurred_at": iso(when),
+            "direction": direction, "outcome": outcome, "phone_number": number}
+
+
+def test_strangers_numbers_are_never_stored(api, db):
+    api.client.post("/api/v1/contacts", json={"name": "Mom", "phone_e164": "+919812345678"},
+                    headers=api.user)
+    api.at(ist(2026, 3, 2, 9, 0))
+    _sync(api, calls=[_call(ist(2026, 3, 2, 8, 0), number="+919999999999"),
+                      _call(ist(2026, 3, 2, 8, 1), number="+919812345678")])
+    stranger, mom = db.scalars(select(CallEvent).order_by(CallEvent.occurred_at)).all()
+    assert stranger.phone_number is None and stranger.contact_id is None
+    assert mom.phone_number == "+919812345678" and mom.contact_id is not None
+
+
+def test_call_log_for_the_dashboard(api):
+    mom = api.client.post("/api/v1/contacts", json={"name": "Mom", "phone_e164": "+919812345678"},
+                          headers=api.user).json()
+    api.at(ist(2026, 3, 2, 9, 0))
+    _sync(api, calls=[
+        _call(ist(2026, 3, 2, 8, 0)),
+        _call(ist(2026, 3, 2, 8, 1), number="+919812345678"),
+        _call(ist(2026, 3, 2, 8, 2), "RANG_THROUGH", "+919812345678"),
+        _call(ist(2026, 3, 2, 8, 3), "REJECTED", None, "OUTGOING"),
+    ])
+    log = api.client.get("/api/v1/call-events", headers=api.user).json()
+    assert [(c["direction"], c["outcome"], c["contact_name"]) for c in log] == [
+        ("OUTGOING", "REJECTED", None),
+        ("INCOMING", "RANG_THROUGH", "Mom"),
+        ("INCOMING", "REJECTED", "Mom"),
+        ("INCOMING", "REJECTED", None),
+    ]
+    assert log[1]["contact_id"] == mom["id"]
+    assert len(api.client.get("/api/v1/call-events?limit=2", headers=api.user).json()) == 2
+    # Removing the contact keeps the history, without the name.
+    api.client.delete(f"/api/v1/contacts/{mom['id']}", headers=api.user)
+    assert api.client.get("/api/v1/call-events", headers=api.user).json()[1]["contact_name"] is None
+
+
+def test_call_log_is_dashboard_only(api):
+    assert api.client.get("/api/v1/call-events", headers=api.android).status_code == 403

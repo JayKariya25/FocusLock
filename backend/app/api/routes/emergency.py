@@ -2,8 +2,9 @@ from fastapi import APIRouter, Query
 from sqlalchemy import select
 
 from app.api.deps import AndroidDevice, ClockDep, DbDep, UserPrincipal
-from app.models import UnlockEvent
+from app.models import CallEvent, EmergencyContact, UnlockEvent
 from app.schemas.activity import (
+    CallEventOut,
     EventSyncIn,
     EventSyncOut,
     OtpOut,
@@ -56,6 +57,27 @@ def list_unlock_events(
         select(UnlockEvent).where(UnlockEvent.user_id == principal.user_id)
         .order_by(UnlockEvent.started_at.desc()).limit(limit)
     ))
+
+
+@router.get("/call-events", response_model=list[CallEventOut])
+def list_call_events(
+    principal: UserPrincipal, db: DbDep, limit: int = Query(default=100, ge=1, le=1000)
+) -> list[CallEventOut]:
+    """Calls screened while the phone was locked, newest first."""
+    rows = db.execute(
+        select(CallEvent, EmergencyContact.name)
+        .outerjoin(EmergencyContact, EmergencyContact.id == CallEvent.contact_id)
+        .where(CallEvent.user_id == principal.user_id)
+        .order_by(CallEvent.occurred_at.desc(), CallEvent.id.desc()).limit(limit)
+    ).all()
+    return [
+        CallEventOut(
+            id=e.id, occurred_at=e.occurred_at, direction=e.direction, outcome=e.outcome,
+            contact_id=e.contact_id, contact_name=name, phone_number=e.phone_number,
+            device_id=e.device_id,
+        )
+        for e, name in rows
+    ]
 
 
 @router.post("/events/sync", response_model=EventSyncOut)

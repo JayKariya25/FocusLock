@@ -84,12 +84,15 @@ def sync_events(
         )
     }
     for c in calls:
+        contact_id = contacts.get(c.phone_number or "")
         inserted = db.execute(
             pg_insert(CallEvent)
             .values(
-                user_id=device.user_id, device_id=device.id,
-                contact_id=contacts.get(c.phone_number or ""),
-                phone_number=c.phone_number, direction=c.direction, outcome=c.outcome,
+                user_id=device.user_id, device_id=device.id, contact_id=contact_id,
+                # Privacy: only emergency contacts' numbers are kept. A stranger's call is
+                # counted, but their number is dropped even if an older app build sent it.
+                phone_number=c.phone_number if contact_id is not None else None,
+                direction=c.direction, outcome=c.outcome,
                 occurred_at=c.occurred_at, client_event_id=c.client_event_id,
             )
             .on_conflict_do_nothing(index_elements=["user_id", "client_event_id"])

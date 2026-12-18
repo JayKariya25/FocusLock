@@ -101,6 +101,17 @@ class EventSyncIn(InputModel):
     calls: list[CallIn] = Field(default_factory=list, max_length=2000)
 
 
+class CallEventOut(ApiModel):
+    id: int
+    occurred_at: datetime
+    direction: CallDirection
+    outcome: CallOutcome
+    contact_id: int | None
+    contact_name: str | None
+    phone_number: str | None  # only for emergency contacts
+    device_id: int | None
+
+
 class EventSyncOut(ApiModel):
     failsafe_upserted: int
     calls_inserted: int
