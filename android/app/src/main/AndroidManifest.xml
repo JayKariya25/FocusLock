@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <!-- Only to open the phone app's incoming-call screen for a contact's call that's allowed
+         to ring while locked (TelecomManager.showInCallScreen). Granted by FocusLock itself as
+         Device Owner; it reads nothing. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <!-- The payment app is chosen on the dashboard, so any launchable app must be visible to
          check that it's installed and to open it. -->
@@ -77,6 +81,26 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Call filtering while locked (Phase 6). Active only once you grant FocusLock the
+             call-screening and call-redirection roles; only Android can bind to these. -->
+        <service
+            android:name=".call.FocusLockScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".call.FocusLockRedirectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_CALL_REDIRECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallRedirectionService" />
+            </intent-filter>
+        </service>
 
         <!-- Lint asks for an exact-alarm permission here, but Android also accepts a Device
              Owner app for "systemExempted", and the service only runs while FocusLock is one. -->

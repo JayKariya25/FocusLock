@@ -49,6 +49,7 @@ class DebugReceiver : BroadcastReceiver() {
             return
         }
         runStep("leave Lock Task Mode + clear policies") { controller.applyUnlocked() }
+        runStep("allow Default apps again") { controller.setDefaultAppsLocked(false) }
         runStep("clearDeviceOwnerApp") { controller.releaseDeviceOwner() }
         Log.w(TAG, "Done. Device Owner now: ${controller.isDeviceOwner}")
         // Lets the app notice (stops the background service, updates the screen).

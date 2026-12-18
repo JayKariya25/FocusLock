@@ -1,6 +1,7 @@
 package dev.focuslock.android
 
 import android.app.admin.DevicePolicyManager
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -8,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -37,10 +39,17 @@ class MainActivity : ComponentActivity() {
         override fun handleOnBackPressed() = Unit
     }
 
+    /** Roles already asked for in this round, so a "Don't allow" isn't asked again at once. */
+    private val rolesAsked = mutableSetOf<String>()
+    private val roleRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        requestNextRole()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, blockBack)
+        handleIntent(intent)
         setContent {
             FocusLockTheme {
                 FocusLockRoot(
@@ -48,6 +57,7 @@ class MainActivity : ComponentActivity() {
                     defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
                     defaultDeviceName = "${Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} ${Build.MODEL}",
                     debug = BuildConfig.DEBUG,
+                    onSetUpCalls = ::setUpCallFiltering,
                 )
             }
         }
@@ -68,9 +78,43 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_CALL_BLOCKED, false) == true) {
+            intent.removeExtra(EXTRA_CALL_BLOCKED)
+            vm.showCallBlocked()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         inFront = true
+        // Picks up call roles granted or removed elsewhere (Settings → Default apps, adb).
+        container.lockEnforcer.requestEnforce()
+    }
+
+    /** Asks for each missing call role in turn (one system dialog each). */
+    private fun setUpCallFiltering() {
+        rolesAsked.clear()
+        requestNextRole()
+    }
+
+    private fun requestNextRole() {
+        val next = container.callRoles.missing().firstOrNull { it !in rolesAsked }
+        if (next == null) {
+            container.lockEnforcer.requestEnforce()
+            return
+        }
+        rolesAsked += next
+        try {
+            roleRequest.launch(container.callRoles.requestIntent(next))
+        } catch (e: RuntimeException) {
+            Log.w("FocusLockCalls", "Couldn't ask for $next", e)
+        }
     }
 
     override fun onPause() {
@@ -97,6 +141,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val POLL_MS = 15_000L
+
+        /** Set by FocusLockRedirectionService after it cancelled a call. */
+        const val EXTRA_CALL_BLOCKED = "dev.focuslock.android.CALL_BLOCKED"
 
         /** Whether the FocusLock screen is in front (read by the lock controller). */
         @Volatile
