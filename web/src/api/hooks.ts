@@ -10,6 +10,7 @@ export type Task = Schemas["TaskOut"];
 export type DaySummary = Schemas["DaySummaryOut"];
 export type UnlockEvent = Schemas["UnlockEventOut"];
 export type Contact = Schemas["ContactOut"];
+export type CallEvent = Schemas["CallEventOut"];
 export type Device = Schemas["DeviceOut"];
 export type DeviceKind = Schemas["DeviceKind"];
 
@@ -24,6 +25,7 @@ export const keys = {
   policy: ["settings-policy"] as const,
   rules: ["rules"] as const,
   contacts: ["contacts"] as const,
+  callEvents: ["call-events"] as const,
   devices: ["devices"] as const,
   me: ["me"] as const,
 };
@@ -77,6 +79,13 @@ export const useRules = () =>
 
 export const useContacts = () =>
   useQuery({ queryKey: keys.contacts, queryFn: () => call(api.GET("/api/v1/contacts")) });
+
+/** Calls screened while the phone was locked (synced by the phone, so possibly late). */
+export const useCallEvents = () =>
+  useQuery({
+    queryKey: keys.callEvents,
+    queryFn: () => call(api.GET("/api/v1/call-events", { params: { query: { limit: 100 } } })),
+  });
 
 export const useDevices = (pollMs?: number) =>
   useQuery({

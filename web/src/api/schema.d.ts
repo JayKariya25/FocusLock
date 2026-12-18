@@ -264,6 +264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/call-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Call Events
+         * @description Calls screened while the phone was locked, newest first.
+         */
+        get: operations["list_call_events_api_v1_call_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/sync": {
         parameters: {
             query?: never;
@@ -418,6 +438,26 @@ export interface components {
          * @enum {string}
          */
         CallDirection: "INCOMING" | "OUTGOING";
+        /** CallEventOut */
+        CallEventOut: {
+            /** Id */
+            id: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            direction: components["schemas"]["CallDirection"];
+            outcome: components["schemas"]["CallOutcome"];
+            /** Contact Id */
+            contact_id: number | null;
+            /** Contact Name */
+            contact_name: string | null;
+            /** Phone Number */
+            phone_number: string | null;
+            /** Device Id */
+            device_id: number | null;
+        };
         /** CallIn */
         CallIn: {
             /**
@@ -437,6 +477,10 @@ export interface components {
         };
         /**
          * CallOutcome
+         * @description What happened to a call while the phone was locked (calls aren't logged otherwise).
+         *
+         *     REJECTED: incoming silenced and shown as missed, or outgoing cancelled.
+         *     RANG_THROUGH: incoming repeat call from a contact, or outgoing call to a contact.
          * @enum {string}
          */
         CallOutcome: "REJECTED" | "RANG_THROUGH" | "EMERGENCY_SERVICE" | "ALLOWED_UNLOCKED";
@@ -1479,6 +1523,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnlockEventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_call_events_api_v1_call_events_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallEventOut"][];
                 };
             };
             /** @description Validation Error */

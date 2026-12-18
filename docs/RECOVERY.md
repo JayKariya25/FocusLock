@@ -23,9 +23,18 @@ Names used on this page:
 | Safe mode blocked (`DISALLOW_SAFE_BOOT`) | allowed |
 | Factory reset in Settings blocked (`DISALLOW_FACTORY_RESET`) | allowed |
 | FocusLock can't be uninstalled | still can't: a Device Owner app can't be uninstalled until it gives up that role |
+| Calls: you can only call emergency contacts; other incoming calls are silenced | normal (nothing is filtered or logged) |
+| Settings → Default apps can't be changed (Android 14+) | still can't, while the phone is paired |
 
 Your own PIN or fingerprint lock screen stays on, with its emergency-call button. Emergency
-numbers (112 and others) can always be dialled.
+numbers (112 and others) can always be dialled: Android never passes emergency calls to
+FocusLock's call filter.
+
+**Default apps.** Call filtering needs two Android roles, *call screening* and *call
+redirection*, which you grant FocusLock once. So that they can't be switched off between locks,
+FocusLock blocks Settings → Default apps while it's Device Owner, paired, and holds both roles.
+That also means you can't change your default browser, launcher or SMS app until the block is
+lifted. Every way out below lifts it, and so does revoking the phone.
 
 FocusLock **never** turns off USB debugging and never touches Developer options. Everything on
 this page that uses `adb` depends on that.
@@ -69,11 +78,18 @@ adb shell am broadcast -a dev.focuslock.android.debug.KILL_SWITCH -p dev.focuslo
 Within a second it:
 
 1. Leaves Lock Task Mode.
-2. Removes the safe-mode and factory-reset restrictions and the uninstall block.
+2. Removes the safe-mode, factory-reset and Default-apps restrictions and the uninstall block.
 3. Gives Home back to your normal launcher.
 4. Calls `clearDeviceOwnerApp`.
 
-The app stays installed and paired, but it can't lock anything any more.
+The app stays installed and paired, but it can't lock anything any more. It keeps its call
+roles, but filters nothing while the phone isn't locked. To hand the roles back without
+uninstalling, use Settings → Apps → Default apps, or:
+
+```bash
+adb shell cmd role remove-role-holder android.app.role.CALL_SCREENING dev.focuslock.android
+adb shell cmd role remove-role-holder android.app.role.CALL_REDIRECTION dev.focuslock.android
+```
 
 To check:
 
@@ -98,7 +114,8 @@ adb shell am force-stop dev.focuslock.android   # ends Lock Task Mode
 adb uninstall dev.focuslock.android             # optional
 ```
 
-If you keep the app installed, it notices it's no longer Device Owner the next time it starts
+Android drops the restrictions a Device Owner set (including the Default-apps block) when the
+admin is removed. If you keep the app installed, it notices it's no longer Device Owner the next time it starts
 (press Home once) and gives Home back to your launcher. If Home still opens FocusLock, run
 `adb shell am start -a android.settings.HOME_SETTINGS` and choose your launcher.
 
@@ -109,8 +126,8 @@ If you keep the app installed, it notices it's no longer Device Owner the next t
 
 A release build has no kill switch. To take FocusLock off the phone:
 
-1. Dashboard → Devices → **Revoke** the phone. Within about a minute it unlocks and shows
-   "This phone was unpaired".
+1. Dashboard → Devices → **Revoke** the phone. Within about a minute it unlocks, lifts the
+   Default-apps block, and shows "This phone was unpaired".
 2. Tap **Remove Device Owner** and confirm. (The button also appears on the pairing screen
    whenever the phone isn't paired.)
 3. Settings → Apps → FocusLock → Uninstall.

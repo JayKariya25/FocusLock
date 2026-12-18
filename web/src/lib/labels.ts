@@ -17,3 +17,21 @@ export const UNLOCK_TYPE = {
   EMERGENCY: { label: "Emergency", tone: "red" },
   FAILSAFE: { label: "Failsafe", tone: "amber" },
 } as const satisfies Record<Schemas["UnlockType"], { label: string; tone: string }>;
+
+/** How a call that came in or went out while the phone was locked is shown. */
+export function callLabel(c: Pick<Schemas["CallEventOut"], "direction" | "outcome">): {
+  label: string;
+  tone: "gray" | "green" | "red" | "amber" | "blue";
+} {
+  const incoming = c.direction === "INCOMING";
+  switch (c.outcome) {
+    case "REJECTED":
+      return incoming ? { label: "Silenced", tone: "gray" } : { label: "Call blocked", tone: "red" };
+    case "RANG_THROUGH":
+      return incoming ? { label: "Rang through", tone: "green" } : { label: "Called", tone: "blue" };
+    case "EMERGENCY_SERVICE":
+      return { label: "Emergency services", tone: "amber" };
+    case "ALLOWED_UNLOCKED":
+      return { label: "Unlocked", tone: "gray" };
+  }
+}

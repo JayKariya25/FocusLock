@@ -9,7 +9,7 @@ phone pick it up from the backend.
 | **Emergency** | Reason (≥ 20 characters) → 6-digit code shown once with a countdown; log book of every unlock (emergency, failsafe, target met) |
 | **Rules** | Allow/blocklist for websites and Mac apps, quick-add for common study apps, a badge showing when each rule takes effect |
 | **Settings** | Every setting. Before saving, each change is marked **applies now** (stricter) or **from tomorrow** (weaker). A scheduled change can be cancelled |
-| **Contacts** | Emergency contacts (E.164 format) |
+| **Contacts** | Emergency contacts (E.164 format), and the calls the phone screened while locked |
 | **Devices** | One-time pairing codes for the Mac and phone (shows when the device has claimed the code), revoke |
 | **History** | The last 60 days: target, debt in/out, verified, written off |
 
