@@ -24,6 +24,28 @@ describe("Contacts", () => {
   });
 });
 
+describe("Calls while locked", () => {
+  it("lists screened calls with contact names and no stranger numbers", async () => {
+    const call = (id: number, extra: Partial<Schemas["CallEventOut"]>): Schemas["CallEventOut"] => ({
+      id, occurred_at: "2026-12-17T04:30:00Z", direction: "INCOMING", outcome: "REJECTED",
+      contact_id: null, contact_name: null, phone_number: null, device_id: 2, ...extra,
+    });
+    mockApi({
+      "GET /call-events": () => [
+        call(3, { outcome: "RANG_THROUGH", contact_id: 1, contact_name: "Mom", phone_number: "+919812345678" }),
+        call(2, { direction: "OUTGOING" }),
+        call(1, {}),
+      ],
+    });
+    renderApp("/contacts");
+    expect(await screen.findByText("Rang through")).toBeInTheDocument();
+    expect(screen.getByText("Mom")).toBeInTheDocument();
+    expect(screen.getByText("Call blocked")).toBeInTheDocument();
+    expect(screen.getByText("Silenced")).toBeInTheDocument();
+    expect(screen.getAllByText("Not a contact")).toHaveLength(2);
+  });
+});
+
 describe("Devices", () => {
   it("creates a pairing code and notices when the device claims it", async () => {
     const devices: Schemas["DeviceOut"][] = [

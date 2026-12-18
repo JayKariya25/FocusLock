@@ -1,8 +1,12 @@
 import { type FormEvent, useState } from "react";
 import { errorMessage } from "../api/client";
-import { type Contact, useAddContact, useContacts, useDeleteContact, useSettings } from "../api/hooks";
+import {
+  type Contact, useAddContact, useCallEvents, useContacts, useDeleteContact, useSettings, useTimezone,
+} from "../api/hooks";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { Button, Card, ErrorText, Input, Loading, PageHeader } from "../components/ui";
+import { Badge, Button, Card, ErrorText, Input, Loading, PageHeader } from "../components/ui";
+import { fmtDateTime } from "../lib/format";
+import { callLabel } from "../lib/labels";
 
 export const E164 = /^\+[1-9][0-9]{6,14}$/;
 
@@ -23,7 +27,8 @@ export function ContactsPage() {
         While the phone is locked, you can call only these numbers (and emergency services such as
         112, always). Their calls are silenced the first time; if they call again within{" "}
         {settings ? `${Math.round(settings.repeat_call_window_seconds / 60)} min` : "a few minutes"},
-        call #{settings?.repeat_call_threshold ?? 2} rings through.
+        call #{settings?.repeat_call_threshold ?? 2} rings through. Changes reach the phone within
+        about a minute.
       </PageHeader>
       <div className="space-y-6">
         <AddContactCard />
@@ -51,6 +56,7 @@ export function ContactsPage() {
           )}
           <ErrorText error={remove.error && errorMessage(remove.error)} />
         </Card>
+        <CallLogCard />
       </div>
       <ConfirmDialog
         open={target !== null}
@@ -96,6 +102,58 @@ function AddContactCard() {
         International format with country code, e.g. +91 for India.
       </p>
       <ErrorText error={add.error && errorMessage(add.error)} />
+    </Card>
+  );
+}
+
+function CallLogCard() {
+  const calls = useCallEvents();
+  const tz = useTimezone();
+  return (
+    <Card title="Calls while locked">
+      {calls.isPending ? (
+        <Loading />
+      ) : calls.isError ? (
+        <ErrorText error={errorMessage(calls.error)} />
+      ) : calls.data.length === 0 ? (
+        <p className="text-sm text-slate-500">No calls yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-slate-500 uppercase">
+              <tr>
+                <th className="py-2 pr-4 font-medium">When</th>
+                <th className="py-2 pr-4 font-medium">Direction</th>
+                <th className="py-2 pr-4 font-medium">Who</th>
+                <th className="py-2 font-medium">What happened</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {calls.data.map((c) => {
+                const { label, tone } = callLabel(c);
+                return (
+                  <tr key={c.id}>
+                    <td className="py-2 pr-4 whitespace-nowrap tabular-nums">
+                      {fmtDateTime(c.occurred_at, tz)}
+                    </td>
+                    <td className="py-2 pr-4">{c.direction === "INCOMING" ? "In" : "Out"}</td>
+                    <td className="py-2 pr-4">
+                      {c.contact_name ?? (
+                        <span className="text-slate-500">{c.phone_number ?? "Not a contact"}</span>
+                      )}
+                    </td>
+                    <td className="py-2"><Badge tone={tone}>{label}</Badge></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-slate-500">
+        Only emergency contacts' numbers are stored. Calls are logged only while the phone is
+        locked, and reach this list when the phone next syncs.
+      </p>
     </Card>
   );
 }

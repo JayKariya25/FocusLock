@@ -31,6 +31,7 @@ export const DEFAULT_ROUTES: Record<string, Handler> = {
   "GET /unlock-events": () => [],
   "GET /rules": () => [],
   "GET /contacts": () => [],
+  "GET /call-events": () => [],
   "GET /devices": () => [],
   "GET /days": () => [],
 };
