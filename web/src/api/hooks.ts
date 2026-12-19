@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, call, type Schemas } from "./client";
 
 export type Status = Schemas["StatusOut"];
@@ -7,19 +7,19 @@ export type SettingsValues = Schemas["SettingsValues"];
 export type SettingsPatch = Schemas["SettingsPatch"];
 export type Rule = Schemas["RuleOut"];
 export type Task = Schemas["TaskOut"];
-export type DaySummary = Schemas["DaySummaryOut"];
 export type UnlockEvent = Schemas["UnlockEventOut"];
 export type Contact = Schemas["ContactOut"];
 export type CallEvent = Schemas["CallEventOut"];
 export type Device = Schemas["DeviceOut"];
 export type DeviceKind = Schemas["DeviceKind"];
+export type MonthlyReport = Schemas["MonthlyReportOut"];
+export type ReportDay = Schemas["ReportDayOut"];
 
 export const STATUS_POLL_MS = 15_000;
 
 export const keys = {
   state: ["state"] as const,
   tasks: ["tasks"] as const,
-  days: (limit: number) => ["days", limit] as const,
   unlockEvents: ["unlock-events"] as const,
   settings: ["settings"] as const,
   policy: ["settings-policy"] as const,
@@ -27,6 +27,7 @@ export const keys = {
   contacts: ["contacts"] as const,
   callEvents: ["call-events"] as const,
   devices: ["devices"] as const,
+  report: (month: string | null) => ["report", month ?? "current"] as const,
   me: ["me"] as const,
 };
 
@@ -62,12 +63,6 @@ export const usePolicy = () =>
 export const useTasks = () =>
   useQuery({ queryKey: keys.tasks, queryFn: () => call(api.GET("/api/v1/days/current/tasks")) });
 
-export const useDays = (limit = 60) =>
-  useQuery({
-    queryKey: keys.days(limit),
-    queryFn: () => call(api.GET("/api/v1/days", { params: { query: { limit } } })),
-  });
-
 export const useUnlockEvents = () =>
   useQuery({
     queryKey: keys.unlockEvents,
@@ -85,6 +80,15 @@ export const useCallEvents = () =>
   useQuery({
     queryKey: keys.callEvents,
     queryFn: () => call(api.GET("/api/v1/call-events", { params: { query: { limit: 100 } } })),
+  });
+
+/** The monthly report; `null` = the current month. Keeps the last month on screen while the next loads. */
+export const useReport = (month: string | null) =>
+  useQuery({
+    queryKey: keys.report(month),
+    queryFn: () =>
+      call(api.GET("/api/v1/reports/monthly", { params: { query: month ? { month } : {} } })),
+    placeholderData: keepPreviousData,
   });
 
 export const useDevices = (pollMs?: number) =>
@@ -109,7 +113,7 @@ export function useStartDay() {
     mutationFn: () => call(api.POST("/api/v1/days/current/start")),
     onSuccess: (status) => {
       qc.setQueryData(keys.state, status);
-      return invalidate(["days"], keys.tasks);
+      return invalidate(["report"], keys.tasks);
     },
     onError: () => invalidate(keys.state),
   });

@@ -11,7 +11,7 @@ phone pick it up from the backend.
 | **Settings** | Every setting. Before saving, each change is marked **applies now** (stricter) or **from tomorrow** (weaker). A scheduled change can be cancelled |
 | **Contacts** | Emergency contacts (E.164 format), and the calls the phone screened while locked |
 | **Devices** | One-time pairing codes for the Mac and phone (shows when the device has claimed the code), revoke |
-| **History** | The last 60 days: target, debt in/out, verified, written off |
+| **Report** | The monthly report: studied hours, daily average, best/worst day, a per-day chart (studied vs required), days met/missed, debt (new, paid back, over the cap, owed), emergency unlocks with reasons, failsafe unlocks (flagged at the top), calls while locked, top apps and websites, and the month's day table. Replaces the old History page (`/history` redirects here). Recharts is loaded only when this page opens |
 
 ## Run it
 
