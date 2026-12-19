@@ -1,5 +1,6 @@
 package dev.focuslock.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,6 +48,15 @@ fun FocusLockRoot(
                 onPair = vm::pair,
                 onRemoveOwner = removeOwner,
             )
+            state.report.open -> {
+                BackHandler(onBack = vm::closeReport)
+                ReportScreen(
+                    ui = state.report,
+                    onClose = vm::closeReport,
+                    onMonth = vm::showReportMonth,
+                    onRetry = vm::retryReport,
+                )
+            }
             else -> StatusScreen(
                 snapshot = state.snapshot,
                 pendingEvents = state.pendingEvents,
@@ -63,6 +73,7 @@ fun FocusLockRoot(
                 onForget = vm::forget,
                 onSetUpCalls = onSetUpCalls,
                 callBlocked = state.callBlocked,
+                onOpenReport = vm::openReport,
             )
         }
     }

@@ -10,6 +10,7 @@ import dev.focuslock.android.data.api.ContactOut
 import dev.focuslock.android.data.api.EventSyncIn
 import dev.focuslock.android.data.api.FailsafeIn
 import dev.focuslock.android.data.api.FocusLockApi
+import dev.focuslock.android.data.api.MonthlyReportOut
 import dev.focuslock.android.data.api.OtpRedeemIn
 import dev.focuslock.android.data.api.PairingClaimIn
 import dev.focuslock.android.data.api.SettingsOut
@@ -152,6 +153,16 @@ class FocusLockRepository(
             db.syncState().recordFailure(now().toEpochMilli(), e.message ?: "error")
             throw e
         }
+    }
+
+    /**
+     * The monthly report, fetched when it's opened (not cached: it's only useful online, and the
+     * lock never depends on it). Not under [mutex], so a slow report can't hold up a refresh or
+     * an emergency code. Throws [ApiException]; a revoked token is picked up by the next refresh.
+     */
+    suspend fun report(month: String?): MonthlyReportOut {
+        val pairing = deviceStore.current() ?: throw ApiException.Unauthorized("not_paired", "Not paired")
+        return apiCall { apiFor(pairing).report(month) }
     }
 
     // --- offline queue ----------------------------------------------------------------------

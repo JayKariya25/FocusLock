@@ -157,3 +157,92 @@ data class EventSyncOut(
     @SerialName("calls_inserted") val callsInserted: Int,
     @SerialName("calls_duplicate") val callsDuplicate: Int,
 )
+
+// --- monthly report (Phase 7) -------------------------------------------------------------
+
+@Serializable
+data class ReportDayOut(
+    @SerialName("study_date") @Serializable(with = LocalDateSerializer::class) val studyDate: LocalDate,
+    val status: String,
+    val finished: Boolean,
+    @SerialName("target_minutes") val target: Int,
+    @SerialName("debt_required_minutes") val debtRequired: Int,
+    @SerialName("required_minutes") val required: Int,
+    @SerialName("verified_minutes") val verified: Int,
+    @SerialName("debt_out_minutes") val debtOut: Int? = null,
+    @SerialName("written_off_minutes") val writtenOff: Int = 0,
+    @SerialName("emergency_unlocks") val emergencyUnlocks: Int = 0,
+    @SerialName("failsafe_unlocks") val failsafeUnlocks: Int = 0,
+)
+
+@Serializable
+data class DayPointOut(
+    @SerialName("study_date") @Serializable(with = LocalDateSerializer::class) val studyDate: LocalDate,
+    @SerialName("verified_minutes") val verified: Int,
+)
+
+@Serializable
+data class StudyStatsOut(
+    @SerialName("total_verified_minutes") val totalVerified: Int,
+    @SerialName("finished_days") val finishedDays: Int,
+    @SerialName("daily_average_minutes") val dailyAverage: Int? = null,
+    @SerialName("best_day") val bestDay: DayPointOut? = null,
+    @SerialName("worst_day") val worstDay: DayPointOut? = null,
+)
+
+@Serializable
+data class TargetStatsOut(
+    @SerialName("met_days") val metDays: Int,
+    @SerialName("missed_days") val missedDays: Int,
+)
+
+@Serializable
+data class DebtStatsOut(
+    @SerialName("times_carried_over") val timesCarriedOver: Int,
+    @SerialName("new_debt_minutes") val newDebt: Int,
+    @SerialName("paid_back_minutes") val paidBack: Int,
+    @SerialName("written_off_minutes") val writtenOff: Int,
+    @SerialName("owed_minutes") val owed: Int,
+    @SerialName("owed_is_current") val owedIsCurrent: Boolean,
+)
+
+@Serializable
+data class ReportUnlockOut(
+    val id: Int,
+    @SerialName("started_at") val startedAt: UtcInstant,
+    @SerialName("ends_at") val endsAt: UtcInstant? = null,
+    val reason: String? = null,
+)
+
+@Serializable
+data class UnlockStatsOut(val count: Int, val events: List<ReportUnlockOut> = emptyList())
+
+@Serializable
+data class CallStatsOut(
+    @SerialName("blocked_total") val blockedTotal: Int,
+    @SerialName("incoming_silenced") val incomingSilenced: Int,
+    @SerialName("outgoing_blocked") val outgoingBlocked: Int,
+    @SerialName("contacts_rang_through") val contactsRangThrough: Int,
+    @SerialName("contacts_called") val contactsCalled: Int,
+    @SerialName("emergency_services") val emergencyServices: Int,
+)
+
+@Serializable
+data class ActivityOut(val label: String, val kind: String, val minutes: Int)
+
+@Serializable
+data class MonthlyReportOut(
+    /** "2026-12" */
+    val month: String,
+    @SerialName("current_month") val currentMonth: String,
+    @SerialName("first_month") val firstMonth: String,
+    val timezone: String,
+    val study: StudyStatsOut,
+    val target: TargetStatsOut,
+    val debt: DebtStatsOut,
+    @SerialName("emergency_unlocks") val emergencyUnlocks: UnlockStatsOut,
+    @SerialName("failsafe_unlocks") val failsafeUnlocks: UnlockStatsOut,
+    val calls: CallStatsOut,
+    @SerialName("top_activities") val topActivities: List<ActivityOut> = emptyList(),
+    val days: List<ReportDayOut> = emptyList(),
+)
