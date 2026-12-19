@@ -1,6 +1,6 @@
 /** A tiny in-test backend: route table → Response, stubbed in as global fetch. */
 import { vi } from "vitest";
-import { POLICY, settingsOut, status } from "./fixtures";
+import { POLICY, report, settingsOut, status } from "./fixtures";
 
 export interface Req {
   method: string;
@@ -33,7 +33,7 @@ export const DEFAULT_ROUTES: Record<string, Handler> = {
   "GET /contacts": () => [],
   "GET /call-events": () => [],
   "GET /devices": () => [],
-  "GET /days": () => [],
+  "GET /reports/monthly": () => report(),
 };
 
 export function mockApi(routes: Record<string, Handler> = {}) {

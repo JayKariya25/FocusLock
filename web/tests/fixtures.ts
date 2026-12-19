@@ -87,3 +87,54 @@ export function status({
     lock: { locked, reason, unlocked_until: unlockedUntil },
   };
 }
+
+export function reportDay(
+  study_date: string, verified: number,
+  extra: Partial<Schemas["ReportDayOut"]> = {},
+): Schemas["ReportDayOut"] {
+  return {
+    study_date, status: verified >= 420 ? "MET" : "MISSED", finished: true,
+    target_minutes: 420, debt_required_minutes: 0, required_minutes: 420,
+    verified_minutes: verified, debt_out_minutes: Math.max(0, 420 - verified),
+    written_off_minutes: 0, emergency_unlocks: 0, failsafe_unlocks: 0, ...extra,
+  };
+}
+
+export function report(extra: Partial<Schemas["MonthlyReportOut"]> = {}): Schemas["MonthlyReportOut"] {
+  return {
+    month: "2026-12", current_month: "2026-12", first_month: "2026-11", timezone: "Asia/Kolkata",
+    study: {
+      total_verified_minutes: 870, finished_days: 2, daily_average_minutes: 390,
+      best_day: { study_date: "2026-12-01", verified_minutes: 420 },
+      worst_day: { study_date: "2026-12-02", verified_minutes: 360 },
+    },
+    target: { met_days: 1, missed_days: 1 },
+    debt: {
+      times_carried_over: 1, new_debt_minutes: 60, paid_back_minutes: 60,
+      written_off_minutes: 0, owed_minutes: 0, owed_is_current: true,
+    },
+    emergency_unlocks: {
+      count: 1,
+      events: [{ id: 7, started_at: "2026-12-02T05:30:00Z", ends_at: "2026-12-02T06:00:00Z",
+                 reason: "Bank called about a blocked debit card" }],
+    },
+    failsafe_unlocks: { count: 0, events: [] },
+    calls: {
+      blocked_total: 4, incoming_silenced: 3, outgoing_blocked: 1, contacts_rang_through: 1,
+      contacts_called: 0, emergency_services: 0,
+    },
+    top_activities: [
+      { label: "Code", kind: "APP", minutes: 600 },
+      { label: "leetcode.com", kind: "DOMAIN", minutes: 270 },
+    ],
+    days: [
+      reportDay("2026-12-01", 420),
+      reportDay("2026-12-02", 360, { emergency_unlocks: 1 }),
+      reportDay("2026-12-03", 90, {
+        status: "ACTIVE", finished: false, debt_required_minutes: 60, required_minutes: 480,
+        debt_out_minutes: null,
+      }),
+    ],
+    ...extra,
+  };
+}
