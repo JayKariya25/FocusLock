@@ -13,6 +13,7 @@ My Android phone stays locked until my Mac verifies I've studied for my daily ta
 | [`android/`](android/) — Kotlin + Compose app: pairing, live status, emergency code entry, offline queue | Phase 4 ✅ |
 | [`android/`](android/) — the lock: Device Owner + Lock Task Mode, allowlist, policies, failsafe, debug kill switch ([recovery](docs/RECOVERY.md)) | Phase 5 ✅ |
 | [`android/`](android/) — calls while locked: only emergency contacts in and out, repeat-call rule, 112 always | Phase 6 ✅ |
+| [`web/`](web/) + [`android/`](android/) — monthly report: study time, met/missed, debt, unlocks, calls, top apps ([backend definitions](backend/README.md#monthly-report)) | Phase 7 ✅ |
 
 ## Privacy
 

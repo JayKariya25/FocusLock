@@ -28,7 +28,7 @@ avdmanager create avd -n FocusLock_API37 -k "system-images;android-37.0;google_a
 
 cd android
 echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
-./gradlew testDebugUnitTest      # 95 JVM tests (Robolectric), no emulator needed
+./gradlew testDebugUnitTest      # 103 JVM tests (Robolectric), no emulator needed
 ./gradlew installDebug           # builds and installs on the running emulator/phone
 ```
 
@@ -241,6 +241,20 @@ adb shell dpm list-owners
 adb logcat -s FocusLockLock FocusLockKill FocusLockService
 ```
 
+## Monthly report (Phase 7)
+
+A **📊 Monthly report** button at the bottom of the FocusLock screen opens the same report as
+the dashboard's Report page: hours studied (with a per-day chart against hours required),
+days met and missed, debt, emergency unlocks with their reasons, failsafe unlocks, calls while
+locked, top apps and websites, and each day of the month. **‹ ›** switch months.
+
+- **It opens while the phone is locked too.** It's read-only and inside FocusLock, so the lock
+  doesn't change: Lock Task Mode stays on, and Back or ← returns to the lock screen.
+- **Fetched when opened, never stored** (`GET /reports/monthly`). Offline it says so and
+  offers *Try again*; nothing about the lock depends on it.
+- The numbers are worked out by the backend; their definitions are in
+  [`backend/README.md`](../backend/README.md#monthly-report).
+
 ## How syncing works
 
 - **While the app is visible:** `GET /state` every 15 s, plus pull-to-refresh.
@@ -287,7 +301,7 @@ offline: failsafe unlocks and calls screened while locked. They are sent with
   - "Forget pairing (debug)" is hidden while the phone is locked.
   - The `adb` kill switch exists only in debug builds.
 
-## Known limits (Phase 6)
+## Known limits (Phase 7)
 
 - Call filtering was tested with the emulator's simulated phone network, not real calls.
   Phone apps other than Google's (Samsung, Xiaomi) may behave differently in Lock Task Mode.
@@ -316,7 +330,7 @@ offline: failsafe unlocks and calls screened while locked. They are sent with
 | `data/` | Retrofit API, Room (`outbox`, `sync_state`, `recent_calls`; v2, auto-migrated from v1), DataStore + Keystore token, repository |
 | `sync/SyncWorker.kt` | WorkManager periodic job |
 | `core/` | formatting (account timezone), labels, pairing input, server clock |
-| `ui/` | Compose screens + `MainViewModel` |
+| `ui/` | Compose screens + `MainViewModel`; `ReportScreen.kt` is the monthly report (chart drawn on a Canvas, no chart library) |
 
 Versions: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Compose BOM 2026.12, Room 2.8, WorkManager
 2.12, Retrofit 3, OkHttp 5. minSdk 29, target/compile SDK 37.
