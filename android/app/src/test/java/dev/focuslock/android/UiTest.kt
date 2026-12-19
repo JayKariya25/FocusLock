@@ -1,5 +1,8 @@
 package dev.focuslock.android
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,6 +18,7 @@ import dev.focuslock.android.core.ServerClock
 import dev.focuslock.android.data.SyncSnapshot
 import dev.focuslock.android.data.api.ApiJson
 import dev.focuslock.android.data.api.ContactOut
+import dev.focuslock.android.data.api.MonthlyReportOut
 import dev.focuslock.android.data.api.SettingsOut
 import dev.focuslock.android.data.api.StatusOut
 import dev.focuslock.android.lock.LockDecision
@@ -23,6 +27,8 @@ import dev.focuslock.android.ui.OtpUi
 import dev.focuslock.android.ui.RevokedScreen
 import dev.focuslock.android.ui.PairScreen
 import dev.focuslock.android.ui.PairUi
+import dev.focuslock.android.ui.ReportScreen
+import dev.focuslock.android.ui.ReportUi
 import dev.focuslock.android.ui.StatusScreen
 import dev.focuslock.android.ui.theme.FocusLockTheme
 import org.junit.Assert.assertEquals
@@ -48,7 +54,7 @@ class UiTest {
     private fun showStatus(
         snap: SyncSnapshot, otp: OtpUi = OtpUi(), now: Instant = T0, lock: LockState = LockState(),
         debug: Boolean = false, onRedeem: (String) -> Unit = {}, onSetUpCalls: () -> Unit = {},
-        callBlocked: Boolean = false,
+        callBlocked: Boolean = false, onOpenReport: () -> Unit = {},
     ) {
         compose.setContent {
             FocusLockTheme {
@@ -57,7 +63,7 @@ class UiTest {
                     deviceName = "Pixel 8", serverUrl = "http://10.0.2.2:8000", debug = debug, now = now,
                     lock = lock,
                     onRefresh = {}, onRedeem = onRedeem, onOtpEdited = {}, onForget = {},
-                    onSetUpCalls = onSetUpCalls, callBlocked = callBlocked,
+                    onSetUpCalls = onSetUpCalls, callBlocked = callBlocked, onOpenReport = onOpenReport,
                 )
             }
         }
@@ -206,5 +212,74 @@ class UiTest {
         assertEquals(false, removed)
         compose.onNodeWithText("Remove").performClick()
         assertEquals(true, removed)
+    }
+
+    // --- monthly report (Phase 7) ----------------------------------------------------------------
+
+    private fun showReport(
+        ui: ReportUi, onMonth: (String) -> Unit = {}, onRetry: () -> Unit = {}, onClose: () -> Unit = {},
+    ) {
+        compose.setContent {
+            FocusLockTheme { ReportScreen(ui, onClose = onClose, onMonth = onMonth, onRetry = onRetry) }
+        }
+    }
+
+    private fun report(json: String = reportJson()) =
+        ReportUi(open = true, data = ApiJson.decodeFromString<MonthlyReportOut>(json))
+
+    @Test fun reportOpensFromTheLockScreen() {
+        var opened = false
+        showStatus(snapshot(statusJson()), lock = LockState(LockDecision.Locked, deviceOwner = true, callFiltering = true),
+            onOpenReport = { opened = true })
+        compose.onNodeWithTag("open-report").performScrollTo().performClick()
+        assertEquals(true, opened)
+    }
+
+    @Test fun reportShowsTheMonth() {
+        var closed = false
+        showReport(report(), onClose = { closed = true })
+        compose.onNodeWithTag("report-month").assertTextContains("December 2026")
+        compose.onNodeWithText("14 h 30 min").assertIsDisplayed() // studied
+        compose.onNodeWithText("6 h 30 min a day on average").assertIsDisplayed()
+        compose.onNodeWithText("1 / 2").assertIsDisplayed()
+        compose.onNodeWithTag("report-chart").assertExists()
+        compose.onNodeWithText("Best day Tue 1 Dec (7 h)", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Landlord called about a water leak").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("leetcode.com  (site)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Today · 1:30 / 8:00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("report-failsafe-banner").assertDoesNotExist()
+        compose.onNodeWithTag("report-close").performClick()
+        assertEquals(true, closed)
+    }
+
+    @Test fun reportMonthButtonsStayWithinTheData() {
+        val asked = mutableListOf<String>()
+        var ui by mutableStateOf(report())
+        compose.setContent {
+            FocusLockTheme { ReportScreen(ui, onClose = {}, onMonth = { asked += it }, onRetry = {}) }
+        }
+        compose.onNodeWithTag("report-next").assertIsNotEnabled() // can't go past this month
+        compose.onNodeWithTag("report-prev").assertIsEnabled().performClick()
+        assertEquals(listOf("2026-11"), asked)
+
+        ui = report(reportJson(month = "2026-11", empty = true))
+        compose.onNodeWithTag("report-prev").assertIsNotEnabled() // the first month with data
+        compose.onNodeWithTag("report-next").assertIsEnabled()
+        compose.onNodeWithText("No study days in November 2026.").assertIsDisplayed()
+    }
+
+    @Test fun reportPutsFailsafesUpFront() {
+        showReport(report(reportJson(failsafes = 2)))
+        compose.onNodeWithTag("report-failsafe-banner").assertIsDisplayed()
+        compose.onNodeWithText("Failsafe unlocked the phone 2 times", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 Dec, 13:10 – still unlocked").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun reportOfflineOffersRetry() {
+        var retried = false
+        showReport(ReportUi(open = true, error = "Can't reach the server."), onRetry = { retried = true })
+        compose.onNodeWithTag("report-error").assertIsDisplayed()
+        compose.onNodeWithText("Try again").performClick()
+        assertEquals(true, retried)
     }
 }

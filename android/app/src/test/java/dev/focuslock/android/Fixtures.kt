@@ -83,3 +83,40 @@ class FakeCipher : TokenCipher {
 }
 
 val T0: Instant = Instant.parse("2026-12-15T06:00:00Z")
+
+/** A monthly report as the backend sends it: two finished days and today. */
+fun reportJson(
+    month: String = "2026-12", currentMonth: String = "2026-12", firstMonth: String = "2026-11",
+    failsafes: Int = 0, empty: Boolean = false,
+) = """
+{
+  "month": "$month", "current_month": "$currentMonth", "first_month": "$firstMonth",
+  "timezone": "Asia/Kolkata",
+  "study": {"total_verified_minutes": 870, "finished_days": 2, "daily_average_minutes": 390,
+            "best_day": {"study_date": "2026-12-01", "verified_minutes": 420},
+            "worst_day": {"study_date": "2026-12-02", "verified_minutes": 360}},
+  "target": {"met_days": 1, "missed_days": 1},
+  "debt": {"times_carried_over": 1, "new_debt_minutes": 60, "paid_back_minutes": 60,
+           "written_off_minutes": 0, "owed_minutes": 0, "owed_is_current": true},
+  "emergency_unlocks": {"count": 1, "events": [{"id": 7, "started_at": "2026-12-02T12:30:00Z",
+      "ends_at": "2026-12-02T13:00:00Z", "reason": "Landlord called about a water leak"}]},
+  "failsafe_unlocks": {"count": $failsafes, "events": [${
+    (1..failsafes).joinToString(",") { """{"id": $it, "started_at": "2026-12-0${it + 1}T07:40:00Z", "ends_at": null, "reason": null}""" }
+}]},
+  "calls": {"blocked_total": 4, "incoming_silenced": 3, "outgoing_blocked": 1,
+            "contacts_rang_through": 1, "contacts_called": 0, "emergency_services": 0},
+  "top_activities": [{"label": "Code", "kind": "APP", "minutes": 600},
+                     {"label": "leetcode.com", "kind": "DOMAIN", "minutes": 270}],
+  "days": ${if (empty) "[]" else """[
+    {"study_date": "2026-12-01", "status": "MET", "finished": true, "target_minutes": 420,
+     "debt_required_minutes": 0, "required_minutes": 420, "verified_minutes": 420,
+     "debt_out_minutes": 0, "written_off_minutes": 0, "emergency_unlocks": 0, "failsafe_unlocks": 0},
+    {"study_date": "2026-12-02", "status": "MISSED", "finished": true, "target_minutes": 420,
+     "debt_required_minutes": 0, "required_minutes": 420, "verified_minutes": 360,
+     "debt_out_minutes": 60, "written_off_minutes": 0, "emergency_unlocks": 1, "failsafe_unlocks": 0},
+    {"study_date": "2026-12-03", "status": "ACTIVE", "finished": false, "target_minutes": 420,
+     "debt_required_minutes": 60, "required_minutes": 480, "verified_minutes": 90,
+     "debt_out_minutes": null, "written_off_minutes": 0, "emergency_unlocks": 0, "failsafe_unlocks": 0}
+  ]"""}
+}
+"""

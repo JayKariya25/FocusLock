@@ -19,6 +19,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -72,6 +73,7 @@ fun StatusScreen(
     onForget: () -> Unit,
     onSetUpCalls: () -> Unit = {},
     callBlocked: Boolean = false,
+    onOpenReport: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     val enforcing = lock.deviceOwner && snapshot.status?.let { showsLocked(lock, it) } == true
@@ -148,6 +150,11 @@ fun StatusScreen(
                             LockedAppsCard(snapshot.settings?.values?.paymentAppPackage)
                         }
                     }
+                    // Below the lock essentials (code entry, contacts); read-only, so also while locked.
+                    OutlinedButton(
+                        onClick = onOpenReport,
+                        modifier = Modifier.fillMaxWidth().testTag("open-report"),
+                    ) { Text("📊 Monthly report") }
                 }
                 SyncFooter(snapshot, pendingEvents, zone)
             }
