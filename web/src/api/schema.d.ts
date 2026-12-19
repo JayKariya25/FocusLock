@@ -412,6 +412,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/monthly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monthly Report */
+        get: operations["monthly_report_api_v1_reports_monthly_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -433,6 +450,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActivityOut */
+        ActivityOut: {
+            /**
+             * Label
+             * @description Domain for browser minutes, otherwise the app's name.
+             */
+            label: string;
+            kind: components["schemas"]["RuleKind"];
+            /** Minutes */
+            minutes: number;
+        };
         /**
          * CallDirection
          * @enum {string}
@@ -484,6 +512,33 @@ export interface components {
          * @enum {string}
          */
         CallOutcome: "REJECTED" | "RANG_THROUGH" | "EMERGENCY_SERVICE" | "ALLOWED_UNLOCKED";
+        /** CallStatsOut */
+        CallStatsOut: {
+            /**
+             * Blocked Total
+             * @description incoming_silenced + outgoing_blocked
+             */
+            blocked_total: number;
+            /** Incoming Silenced */
+            incoming_silenced: number;
+            /** Outgoing Blocked */
+            outgoing_blocked: number;
+            /**
+             * Contacts Rang Through
+             * @description A contact's repeat call that rang.
+             */
+            contacts_rang_through: number;
+            /**
+             * Contacts Called
+             * @description Calls you made to a contact while locked.
+             */
+            contacts_called: number;
+            /**
+             * Emergency Services
+             * @description 112 etc., either way.
+             */
+            emergency_services: number;
+        };
         /** ContactIn */
         ContactIn: {
             /** Name */
@@ -534,6 +589,16 @@ export interface components {
             /** Closed At */
             closed_at: string | null;
         };
+        /** DayPointOut */
+        DayPointOut: {
+            /**
+             * Study Date
+             * Format: date
+             */
+            study_date: string;
+            /** Verified Minutes */
+            verified_minutes: number;
+        };
         /**
          * DayStatus
          * @enum {string}
@@ -583,6 +648,33 @@ export interface components {
             verified_minutes: number;
             /** Debt Out Minutes */
             debt_out_minutes: number | null;
+        };
+        /** DebtStatsOut */
+        DebtStatsOut: {
+            /**
+             * Times Carried Over
+             * @description Finished days that ended with debt.
+             */
+            times_carried_over: number;
+            /**
+             * New Debt Minutes
+             * @description Each day's shortfall on its own target, counted once.
+             */
+            new_debt_minutes: number;
+            /** Paid Back Minutes */
+            paid_back_minutes: number;
+            /**
+             * Written Off Minutes
+             * @description Debt over the cap: recorded, never enforced.
+             */
+            written_off_minutes: number;
+            /** Owed Minutes */
+            owed_minutes: number;
+            /**
+             * Owed Is Current
+             * @description True: owed right now (this month). False: owed at the end of the month.
+             */
+            owed_is_current: boolean;
         };
         /**
          * DeviceKind
@@ -702,6 +794,33 @@ export interface components {
             /** Domain */
             domain?: string | null;
         };
+        /** MonthlyReportOut */
+        MonthlyReportOut: {
+            /**
+             * Month
+             * @example 2026-12
+             */
+            month: string;
+            /** Current Month */
+            current_month: string;
+            /**
+             * First Month
+             * @description The month of the first study day: the picker's limit.
+             */
+            first_month: string;
+            /** Timezone */
+            timezone: string;
+            study: components["schemas"]["StudyStatsOut"];
+            target: components["schemas"]["TargetStatsOut"];
+            debt: components["schemas"]["DebtStatsOut"];
+            emergency_unlocks: components["schemas"]["UnlockStatsOut"];
+            failsafe_unlocks: components["schemas"]["UnlockStatsOut"];
+            calls: components["schemas"]["CallStatsOut"];
+            /** Top Activities */
+            top_activities: components["schemas"]["ActivityOut"][];
+            /** Days */
+            days: components["schemas"]["ReportDayOut"][];
+        };
         /** OtpOut */
         OtpOut: {
             /** Code */
@@ -785,6 +904,50 @@ export interface components {
             written_off_minutes: number;
             debt: components["schemas"]["ProgressBar"];
             target: components["schemas"]["ProgressBar"];
+        };
+        /** ReportDayOut */
+        ReportDayOut: {
+            /**
+             * Study Date
+             * Format: date
+             */
+            study_date: string;
+            status: components["schemas"]["DayStatus"];
+            /**
+             * Finished
+             * @description The day has ended. Today is not finished.
+             */
+            finished: boolean;
+            /** Target Minutes */
+            target_minutes: number;
+            /** Debt Required Minutes */
+            debt_required_minutes: number;
+            /** Required Minutes */
+            required_minutes: number;
+            /** Verified Minutes */
+            verified_minutes: number;
+            /** Debt Out Minutes */
+            debt_out_minutes: number | null;
+            /** Written Off Minutes */
+            written_off_minutes: number;
+            /** Emergency Unlocks */
+            emergency_unlocks: number;
+            /** Failsafe Unlocks */
+            failsafe_unlocks: number;
+        };
+        /** ReportUnlockOut */
+        ReportUnlockOut: {
+            /** Id */
+            id: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ends At */
+            ends_at: string | null;
+            /** Reason */
+            reason: string | null;
         };
         /**
          * RuleAction
@@ -957,6 +1120,33 @@ export interface components {
             progress: components["schemas"]["ProgressOut"];
             lock: components["schemas"]["LockOut"];
         };
+        /** StudyStatsOut */
+        StudyStatsOut: {
+            /**
+             * Total Verified Minutes
+             * @description All days of the month, today included.
+             */
+            total_verified_minutes: number;
+            /** Finished Days */
+            finished_days: number;
+            /**
+             * Daily Average Minutes
+             * @description Over finished days; null if none.
+             */
+            daily_average_minutes: number | null;
+            best_day: components["schemas"]["DayPointOut"] | null;
+            worst_day: components["schemas"]["DayPointOut"] | null;
+        };
+        /** TargetStatsOut */
+        TargetStatsOut: {
+            /**
+             * Met Days
+             * @description Includes today once its target is met.
+             */
+            met_days: number;
+            /** Missed Days */
+            missed_days: number;
+        };
         /** TaskIn */
         TaskIn: {
             /** Title */
@@ -1020,6 +1210,13 @@ export interface components {
             device_id: number | null;
             /** Study Day Id */
             study_day_id: number | null;
+        };
+        /** UnlockStatsOut */
+        UnlockStatsOut: {
+            /** Count */
+            count: number;
+            /** Events */
+            events: components["schemas"]["ReportUnlockOut"][];
         };
         /**
          * UnlockType
@@ -1829,6 +2026,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    monthly_report_api_v1_reports_monthly_get: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM, by study date. Defaults to the current month. */
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyReportOut"];
+                };
             };
             /** @description Validation Error */
             422: {

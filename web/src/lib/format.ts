@@ -36,3 +36,16 @@ export function fmtCountdown(ms: number): string {
 export function hhmm(value: string): string {
   return value.slice(0, 5);
 }
+
+/** "2026-12" → "December 2026" */
+export function fmtMonth(month: string): string {
+  return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${month}-01T00:00:00Z`));
+}
+
+/** "2026-12", +1 → "2027-01". YYYY-MM strings also compare correctly with < and >. */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const index = y * 12 + (m - 1) + delta;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}

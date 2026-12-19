@@ -12,7 +12,7 @@ const NAV = [
   ["/settings", "Settings"],
   ["/contacts", "Contacts"],
   ["/devices", "Devices"],
-  ["/history", "History"],
+  ["/report", "Report"],
 ] as const;
 
 function LockPill() {
