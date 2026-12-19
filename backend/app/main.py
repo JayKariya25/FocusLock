@@ -2,7 +2,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, config, days, emergency
+from app.api.routes import auth, config, days, emergency, report
 from app.config import get_config
 from app.services.errors import DomainError
 
@@ -30,7 +30,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(DomainError, _domain_error_handler)
 
     api = APIRouter(prefix="/api/v1")
-    for module in (auth, days, emergency, config):
+    for module in (auth, days, emergency, config, report):
         api.include_router(module.router)
     app.include_router(api)
 

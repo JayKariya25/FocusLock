@@ -47,6 +47,21 @@ verified ≥ required          → MET: phone unlocked
 - Rollover is lazy: every request runs `ensure_current_day()`, so no cron is needed and a
   sleeping host catches up correctly (each skipped day is auto-started and missed).
 
+## Monthly report
+
+`GET /reports/monthly` works the numbers out from stored days, minutes and events; nothing
+extra is recorded. A month means study dates, so 02:00 on 1 March still belongs to February.
+
+- **Daily average, best and worst day** use finished days only, missed ones included. Today is
+  left out until it ends. The total study time does include today.
+- **Met** includes today once its target is met; **missed** counts only finished days.
+- **New debt** counts each missed minute once: a day's shortfall on its own target. Old debt
+  that carries again isn't added again. The report also shows debt paid back, debt written
+  off over the cap, and the debt owed now (this month) or at the end of the month (past months).
+- **Calls** are counted from the phone's call log: silenced and blocked calls, contacts' calls
+  that rang through, calls made to contacts, and emergency calls either way.
+- **Top apps/domains:** browser minutes count under their domain, other minutes under the app.
+
 ## Anti-cheat on settings
 
 Changes that make the lock **stricter apply immediately**; changes that **weaken** it are
@@ -81,6 +96,7 @@ immediate; adding an **allow** starts tomorrow and removing a **block** ends ton
 | dashboard | `GET /unlock-events` | log book |
 | dashboard | `GET /call-events` | calls screened while the phone was locked (only contacts' numbers are stored) |
 | phone | `POST /events/sync` | offline queue: failsafe unlocks + call log |
+| dashboard, phone | `GET /reports/monthly?month=YYYY-MM` | monthly report: study time, met/missed, debt, unlocks, calls, top apps/domains, per-day rows |
 | any / dashboard | `GET/PATCH /settings`, `GET/POST/DELETE /rules`, `GET/POST/DELETE /contacts` | configuration |
 
 ## Security notes
