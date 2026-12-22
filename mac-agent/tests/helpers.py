@@ -36,7 +36,7 @@ def idx(ts: datetime) -> int:
 
 def status_json(*, status="ACTIVE", locked=True, reason="STUDY_REQUIRED", verified=0,
                 required=420, debt_req=0, debt_done=0, config_version=1,
-                auto_start="2026-12-12T02:30:00+00:00") -> dict:
+                scheduled_start=None) -> dict:
     return {
         "server_time": T0.isoformat(),
         "config_version": config_version,
@@ -44,7 +44,7 @@ def status_json(*, status="ACTIVE", locked=True, reason="STUDY_REQUIRED", verifi
         "day": {
             "study_date": "2026-12-12", "status": status,
             "starts_at": "2026-12-11T23:30:00+00:00", "ends_at": "2026-12-12T23:30:00+00:00",
-            "auto_start_at": auto_start, "started_at": None, "start_source": None,
+            "scheduled_start_at": scheduled_start, "started_at": None, "start_source": None,
             "met_at": None, "closed_at": None,
         },
         "progress": {

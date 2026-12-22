@@ -185,8 +185,9 @@ class Agent:
             return True, ""  # offline: keep recording, the backend decides what counts
         if st.day_status in ("ACTIVE", "MET"):
             return True, ""
-        if st.day_status == "PENDING" and now >= st.auto_start_at:
-            return True, ""  # auto-start is due; the backend starts the day on next contact
+        start = st.scheduled_start_at
+        if st.day_status == "PENDING" and start is not None and now >= start:
+            return True, ""  # scheduled start is due; the backend starts the day on next contact
         return False, "Day not started — press Start Day on the dashboard"
 
     def sample_once(self, now: datetime) -> None:

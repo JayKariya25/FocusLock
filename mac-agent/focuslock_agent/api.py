@@ -85,7 +85,7 @@ class Status:
     server_time: datetime
     config_version: int
     day_status: str  # PENDING | ACTIVE | MET
-    auto_start_at: datetime
+    scheduled_start_at: datetime | None  # a start time set on the dashboard, if any
     ends_at: datetime
     locked: bool
     reason: str
@@ -101,7 +101,7 @@ class Status:
             server_time=_dt(d["server_time"]),
             config_version=d["config_version"],
             day_status=d["day"]["status"],
-            auto_start_at=_dt(d["day"]["auto_start_at"]),
+            scheduled_start_at=_dt(s) if (s := d["day"].get("scheduled_start_at")) else None,
             ends_at=_dt(d["day"]["ends_at"]),
             locked=d["lock"]["locked"],
             reason=d["lock"]["reason"],

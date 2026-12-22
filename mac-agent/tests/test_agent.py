@@ -94,8 +94,7 @@ def test_verified_minutes_are_queued_then_sent(backend):
 
 
 def test_no_tracking_before_start_day(backend):
-    backend.status = status_json(status="PENDING", locked=False, reason="NOT_STARTED",
-                                 auto_start="2026-12-12T05:00:00+00:00")  # 10:30 IST
+    backend.status = status_json(status="PENDING", locked=False, reason="NOT_STARTED")
     faces = FakeFaces()
     agent = make_agent(backend, faces=faces)
     agent.sync_once(at(0))
@@ -105,9 +104,16 @@ def test_no_tracking_before_start_day(backend):
     assert agent.snapshot().reason.startswith("Day not started")
 
 
-def test_tracks_once_auto_start_is_due(backend):
+def test_never_tracks_a_day_nobody_started(backend):
+    backend.status = status_json(status="PENDING", locked=True, reason="CARRIED_DEBT")
+    agent = make_agent(backend)
+    agent.sync_once(at(0))
+    assert agent.should_track(at(4))[0] is False  # (a status over 5 min old means offline)
+
+
+def test_tracks_once_the_scheduled_start_is_due(backend):
     backend.status = status_json(status="PENDING", locked=True, reason="CARRIED_DEBT",
-                                 auto_start=at(1).isoformat())
+                                 scheduled_start=at(1).isoformat())
     agent = make_agent(backend)
     agent.sync_once(at(0))
     assert agent.should_track(at(0, 30))[0] is False
