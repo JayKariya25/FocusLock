@@ -28,33 +28,31 @@ describe("format", () => {
 
 describe("anti-cheat preview (mirrors backend settings_policy)", () => {
   it("higher is stricter", () => {
-    expect(changeTiming("HIGHER_IS_STRICTER", 420, 480, "05:00")).toBe("now");
-    expect(changeTiming("HIGHER_IS_STRICTER", 420, 360, "05:00")).toBe("next_day");
+    expect(changeTiming("HIGHER_IS_STRICTER", 420, 480)).toBe("now");
+    expect(changeTiming("HIGHER_IS_STRICTER", 420, 360)).toBe("next_day");
   });
 
   it("lower is stricter", () => {
-    expect(changeTiming("LOWER_IS_STRICTER", 30, 15, "05:00")).toBe("now");
-    expect(changeTiming("LOWER_IS_STRICTER", 30, 60, "05:00")).toBe("next_day");
+    expect(changeTiming("LOWER_IS_STRICTER", 30, 15)).toBe("now");
+    expect(changeTiming("LOWER_IS_STRICTER", 30, 60)).toBe("next_day");
   });
 
-  it("earlier auto-start is stricter, measured from the day reset", () => {
-    expect(changeTiming("EARLIER_IS_STRICTER", "08:00", "07:00", "05:00")).toBe("now");
-    expect(changeTiming("EARLIER_IS_STRICTER", "08:00", "09:00", "05:00")).toBe("next_day");
-    // 04:00 is 23 h after a 05:00 reset → much later, so weaker.
-    expect(changeTiming("EARLIER_IS_STRICTER", "08:00", "04:00", "05:00")).toBe("next_day");
+  it("measures wall times from the day reset", () => {
+    // 04:00 is 23 h after a 05:00 reset: the next calendar morning, same study day.
     expect(offsetAfterReset("04:00", "05:00")).toBe(23 * 60);
+    expect(offsetAfterReset("08:00", "05:00")).toBe(180);
   });
 
   it("clearing the payment app is stricter; setting or changing it is not", () => {
-    expect(changeTiming("CLEARING_IS_STRICTER", "com.upi", null, "05:00")).toBe("now");
-    expect(changeTiming("CLEARING_IS_STRICTER", null, "com.upi", "05:00")).toBe("next_day");
+    expect(changeTiming("CLEARING_IS_STRICTER", "com.upi", null)).toBe("now");
+    expect(changeTiming("CLEARING_IS_STRICTER", null, "com.upi")).toBe("next_day");
   });
 
   it("timezone and reset time always wait for the next day", () => {
-    expect(changeTiming("NEXT_DAY_ONLY", "Asia/Kolkata", "UTC", "05:00")).toBe("next_day");
+    expect(changeTiming("NEXT_DAY_ONLY", "Asia/Kolkata", "UTC")).toBe("next_day");
   });
 
   it("unchanged values are not changes", () => {
-    expect(changeTiming("HIGHER_IS_STRICTER", 420, 420, "05:00")).toBe("unchanged");
+    expect(changeTiming("HIGHER_IS_STRICTER", 420, 420)).toBe("unchanged");
   });
 });

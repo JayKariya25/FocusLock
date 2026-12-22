@@ -34,8 +34,6 @@ export const GROUPS: { title: string; fields: FieldDef[] }[] = [
       { name: "timezone", label: "Timezone", kind: "timezone" },
       { name: "day_reset_time", label: "Day resets at", kind: "time",
         help: "A new study day begins at this time." },
-      { name: "auto_start_time", label: "Auto-start at", kind: "time",
-        help: "The day starts by itself at this time if you haven't pressed Start Day." },
       { name: "late_heartbeat_grace_minutes", label: "Late-minute grace", kind: "int",
         unit: "min", min: 0, max: 60,
         help: "Minutes the Mac queued offline are still accepted this long after the reset." },
@@ -168,7 +166,6 @@ function SettingsForm({ settings, policy, summary, onSaved }: {
   onSaved: (summary: string) => void;
 }) {
   const values = settings.values;
-  const dayReset = hhmm(values.day_reset_time);
   const patch = usePatchSettings();
   const [draft, setDraft] = useState<Record<string, string>>(() =>
     Object.fromEntries(ALL_FIELDS.map((d) => [d.name, toDraft(d, current(d, values))])),
@@ -185,11 +182,11 @@ function SettingsForm({ settings, policy, summary, onSaved }: {
         continue;
       }
       const from = current(def, values);
-      const timing = changeTiming(policy[def.name], from, parsed, dayReset);
+      const timing = changeTiming(policy[def.name], from, parsed);
       if (timing !== "unchanged") changes.push({ def, from, to: parsed, timing });
     }
     return { changes, invalid };
-  }, [draft, values, policy, dayReset]);
+  }, [draft, values, policy]);
 
   const byField = new Map(changes.map((c) => [c.def.name, c]));
   const pending = new Map(settings.pending.map((p) => [p.field, p]));

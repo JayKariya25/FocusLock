@@ -49,3 +49,29 @@ export function shiftMonth(month: string, delta: number): string {
   const index = y * 12 + (m - 1) + delta;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
+
+/** "2026-12-14", +1 → "2026-12-15" */
+export function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The calendar date of an instant in `tz`, as "2026-12-14". */
+export function localDate(iso: string, tz: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso));
+}
+
+/** "10:00", or "01:30 (after midnight)" when a study day's time falls on the next morning. */
+export function fmtTimeInDay(iso: string, studyDate: string, tz: string): string {
+  const time = fmtTime(iso, tz);
+  return localDate(iso, tz) === studyDate ? time : `${time} (after midnight)`;
+}
+
+/** The next whole hour on the clock in `tz`, as "HH:00" (a sensible default start time). */
+export function nextWholeHour(tz: string, now: Date = new Date()): string {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit", hourCycle: "h23", timeZone: tz,
+  }).format(now));
+  return `${String((hour + 1) % 24).padStart(2, "0")}:00`;
+}

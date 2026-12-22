@@ -4,6 +4,7 @@ import {
   type Status,
   useAddTask,
   useDeleteTask,
+  useScheduleStart,
   useStartDay,
   useStatus,
   useTasks,
@@ -13,7 +14,9 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProgressBar } from "../components/ProgressBar";
 import { Badge, Button, Card, ErrorText, Input, Loading, Notice, PageHeader } from "../components/ui";
-import { fmtDate, fmtMinutes, fmtTime } from "../lib/format";
+import {
+  addDays, fmtDate, fmtMinutes, fmtTime, fmtTimeInDay, nextWholeHour,
+} from "../lib/format";
 import { DAY_STATUS_TONE, LOCK_REASON } from "../lib/labels";
 
 export function TodayPage() {
@@ -38,6 +41,7 @@ export function TodayPage() {
         )}
         <StatusCard status={s} tz={tz} />
         <ProgressCard status={s} tz={tz} />
+        {!s.finalizing && <TomorrowCard status={s} tz={tz} />}
         <TasksCard />
       </div>
     </>
@@ -60,7 +64,7 @@ function StatusCard({ status: s, tz }: { status: Status; tz: string }) {
       {s.day.started_at && (
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           Started at {fmtTime(s.day.started_at, tz)}
-          {s.day.start_source === "AUTO" ? " (auto-start)" : ""}
+          {START_SOURCE[s.day.start_source ?? "MANUAL"]}
         </p>
       )}
       {s.day.status === "PENDING" && (
@@ -75,14 +79,23 @@ function StatusCard({ status: s, tz }: { status: Status; tz: string }) {
               Minutes count from the moment you start the day.
             </p>
           )}
-          <StartDayButton autoStartAt={s.day.auto_start_at} tz={tz} />
+          <StartDayButton scheduled={s.day.scheduled_start_at !== null} tz={tz} />
+          {!s.finalizing && (
+            <ScheduleStart
+              studyDate={s.day.study_date} which="today" current={s.day.scheduled_start_at} tz={tz}
+            />
+          )}
         </div>
       )}
     </Card>
   );
 }
 
-function StartDayButton({ autoStartAt, tz }: { autoStartAt: string; tz: string }) {
+const START_SOURCE: Record<NonNullable<Status["day"]["start_source"]>, string> = {
+  MANUAL: "", SCHEDULED: " (at the time you set)", AUTO: " (auto-start)",
+};
+
+function StartDayButton({ scheduled, tz }: { scheduled: boolean; tz: string }) {
   const [confirming, setConfirming] = useState(false);
   const start = useStartDay();
 
@@ -97,14 +110,9 @@ function StartDayButton({ autoStartAt, tz }: { autoStartAt: string; tz: string }
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={() => setConfirming(true)} disabled={start.isPending}>
-          Start Day
-        </Button>
-        <span className="text-sm text-slate-500">
-          Starts automatically at {fmtTime(autoStartAt, tz)}
-        </span>
-      </div>
+      <Button onClick={() => setConfirming(true)} disabled={start.isPending}>
+        {scheduled ? "Start now" : "Start Day"}
+      </Button>
       <ErrorText error={error} />
       <ConfirmDialog
         open={confirming}
@@ -114,6 +122,102 @@ function StartDayButton({ autoStartAt, tz }: { autoStartAt: string; tz: string }
         onConfirm={() => start.mutate(undefined, { onSettled: () => setConfirming(false) })}
       >
         The phone locks until today's requirement is verified by the Mac.
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/** Tomorrow can get a start time the night before; nothing starts on its own. */
+function TomorrowCard({ status: s, tz }: { status: Status; tz: string }) {
+  return (
+    <Card title="Tomorrow">
+      {!s.tomorrow_start_at && (
+        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+          Tomorrow starts when you press Start Day, unless you set a time for it now.
+        </p>
+      )}
+      <ScheduleStart
+        studyDate={addDays(s.day.study_date, 1)} which="tomorrow" current={s.tomorrow_start_at}
+        tz={tz}
+      />
+    </Card>
+  );
+}
+
+/**
+ * A one-off start time for today or tomorrow (Jay's choice: never repeating, and it can be
+ * changed or cancelled until it fires). The phone locks at that time as if Start Day was pressed.
+ */
+function ScheduleStart({ studyDate, which, current, tz }: {
+  studyDate: string;
+  which: "today" | "tomorrow";
+  current: string | null;
+  tz: string;
+}) {
+  const schedule = useScheduleStart();
+  const [editing, setEditing] = useState(false);
+  const [time, setTime] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const busy = schedule.isPending;
+
+  function edit() {
+    setTime(current ? fmtTime(current, tz) : which === "today" ? nextWholeHour(tz) : "08:00");
+    schedule.reset();
+    setEditing(true);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (time) setConfirming(true);
+  }
+
+  function save() {
+    schedule.mutate({ studyDate, time }, {
+      onSuccess: () => setEditing(false),
+      onSettled: () => setConfirming(false),
+    });
+  }
+
+  return (
+    <div className="space-y-2">
+      {editing ? (
+        <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
+          <label htmlFor={`start-${which}`} className="text-sm text-slate-600 dark:text-slate-400">
+            Start {which} at
+          </label>
+          <Input
+            id={`start-${which}`} type="time" required value={time} className="w-32"
+            onChange={(e) => setTime(e.target.value)}
+          />
+          <Button type="submit" disabled={busy || !time}>Set</Button>
+          <Button variant="ghost" onClick={() => setEditing(false)} disabled={busy}>Back</Button>
+        </form>
+      ) : current ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium">
+            ⏰ Starts {which === "tomorrow" ? "tomorrow " : ""}at {fmtTimeInDay(current, studyDate, tz)}
+          </p>
+          <Button variant="ghost" onClick={edit} disabled={busy}>Change</Button>
+          <Button
+            variant="ghost" disabled={busy}
+            onClick={() => schedule.mutate({ studyDate, time: null })}
+          >
+            Cancel start time
+          </Button>
+        </div>
+      ) : (
+        <Button variant="secondary" onClick={edit}>Set a start time{which === "tomorrow" ? "" : " instead"}</Button>
+      )}
+      <ErrorText error={schedule.error && errorMessage(schedule.error)} />
+      <ConfirmDialog
+        open={confirming}
+        title={`Start ${which === "today" ? "the day" : "tomorrow"} at ${time}?`}
+        busy={busy}
+        onCancel={() => setConfirming(false)}
+        onConfirm={save}
+      >
+        At {time} the phone locks until the day's requirement is verified by the Mac, just like
+        pressing Start Day. You can change or cancel it until then.
       </ConfirmDialog>
     </div>
   );

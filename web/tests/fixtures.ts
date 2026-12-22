@@ -3,7 +3,6 @@ import type { Schemas } from "../src/api/client";
 export const SETTINGS: Schemas["SettingsValues"] = {
   timezone: "Asia/Kolkata",
   day_reset_time: "05:00:00",
-  auto_start_time: "08:00:00",
   late_heartbeat_grace_minutes: 15,
   daily_target_minutes: 420,
   max_required_minutes: 600,
@@ -23,7 +22,6 @@ export const SETTINGS: Schemas["SettingsValues"] = {
 export const POLICY: Record<string, string> = {
   timezone: "NEXT_DAY_ONLY",
   day_reset_time: "NEXT_DAY_ONLY",
-  auto_start_time: "EARLIER_IS_STRICTER",
   late_heartbeat_grace_minutes: "LOWER_IS_STRICTER",
   daily_target_minutes: "HIGHER_IS_STRICTER",
   max_required_minutes: "HIGHER_IS_STRICTER",
@@ -57,6 +55,8 @@ export function status({
   unlockedUntil = null as string | null,
   metAt = null as string | null,
   startedAt = "2026-12-14T02:30:00Z" as string | null,
+  scheduledStartAt = null as string | null,
+  tomorrowStartAt = null as string | null,
 } = {}): Schemas["StatusOut"] {
   const required = target + debt;
   const debtDone = Math.min(verified, debt);
@@ -69,9 +69,9 @@ export function status({
       status: day,
       starts_at: "2026-12-13T23:30:00Z",
       ends_at: "2026-12-14T23:30:00Z",
-      auto_start_at: "2026-12-14T02:30:00Z",
+      scheduled_start_at: scheduledStartAt,
       started_at: day === "PENDING" ? null : startedAt,
-      start_source: day === "PENDING" ? null : "MANUAL",
+      start_source: day === "PENDING" ? null : scheduledStartAt ? "SCHEDULED" : "MANUAL",
       met_at: metAt,
       closed_at: null,
     },
@@ -85,6 +85,7 @@ export function status({
       target: { required_minutes: target, done_minutes: Math.min(target, verified - debtDone) },
     },
     lock: { locked, reason, unlocked_until: unlockedUntil },
+    tomorrow_start_at: tomorrowStartAt,
   };
 }
 

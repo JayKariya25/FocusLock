@@ -143,6 +143,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/days/{study_date}/scheduled-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Scheduled Start
+         * @description Start today or tomorrow at a set time instead of pressing Start Day. One day only.
+         */
+        put: operations["set_scheduled_start_api_v1_days__study_date__scheduled_start_put"];
+        post?: never;
+        /**
+         * Delete Scheduled Start
+         * @description Cancel a start time that hasn't fired yet (Jay's choice: changeable until then).
+         */
+        delete: operations["delete_scheduled_start_api_v1_days__study_date__scheduled_start_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/days": {
         parameters: {
             query?: never;
@@ -576,11 +600,8 @@ export interface components {
              * Format: date-time
              */
             ends_at: string;
-            /**
-             * Auto Start At
-             * Format: date-time
-             */
-            auto_start_at: string;
+            /** Scheduled Start At */
+            scheduled_start_at: string | null;
             /** Started At */
             started_at: string | null;
             start_source: components["schemas"]["StartSource"] | null;
@@ -622,11 +643,8 @@ export interface components {
              * Format: date-time
              */
             ends_at: string;
-            /**
-             * Auto Start At
-             * Format: date-time
-             */
-            auto_start_at: string;
+            /** Scheduled Start At */
+            scheduled_start_at: string | null;
             /** Started At */
             started_at: string | null;
             start_source: components["schemas"]["StartSource"] | null;
@@ -988,6 +1006,14 @@ export interface components {
          * @enum {string}
          */
         RuleState: "ACTIVE" | "PENDING_ADD" | "PENDING_REMOVAL";
+        /** ScheduleStartIn */
+        ScheduleStartIn: {
+            /**
+             * Time
+             * Format: time
+             */
+            time: string;
+        };
         /** SettingsOut */
         SettingsOut: {
             /** Config Version */
@@ -1009,8 +1035,6 @@ export interface components {
             timezone?: string | null;
             /** Day Reset Time */
             day_reset_time?: string | null;
-            /** Auto Start Time */
-            auto_start_time?: string | null;
             /** Late Heartbeat Grace Minutes */
             late_heartbeat_grace_minutes?: number | null;
             /** Daily Target Minutes */
@@ -1066,11 +1090,6 @@ export interface components {
              * Format: time
              */
             day_reset_time: string;
-            /**
-             * Auto Start Time
-             * Format: time
-             */
-            auto_start_time: string;
             /** Late Heartbeat Grace Minutes */
             late_heartbeat_grace_minutes: number;
             /** Daily Target Minutes */
@@ -1104,7 +1123,7 @@ export interface components {
          * StartSource
          * @enum {string}
          */
-        StartSource: "MANUAL" | "AUTO";
+        StartSource: "MANUAL" | "SCHEDULED" | "AUTO";
         /** StatusOut */
         StatusOut: {
             /**
@@ -1119,6 +1138,8 @@ export interface components {
             day: components["schemas"]["DayOut"];
             progress: components["schemas"]["ProgressOut"];
             lock: components["schemas"]["LockOut"];
+            /** Tomorrow Start At */
+            tomorrow_start_at: string | null;
         };
         /** StudyStatsOut */
         StudyStatsOut: {
@@ -1451,6 +1472,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+        };
+    };
+    set_scheduled_start_api_v1_days__study_date__scheduled_start_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_date: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleStartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_scheduled_start_api_v1_days__study_date__scheduled_start_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study_date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

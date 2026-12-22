@@ -7,7 +7,6 @@
 export type PolicyName =
   | "HIGHER_IS_STRICTER"
   | "LOWER_IS_STRICTER"
-  | "EARLIER_IS_STRICTER"
   | "CLEARING_IS_STRICTER"
   | "NEXT_DAY_ONLY";
 
@@ -19,7 +18,8 @@ function minutesOf(time: string): number {
   return Number(h) * 60 + Number(m);
 }
 
-/** Minutes after the day reset, so 01:00 counts as *later* than 23:00 when reset is 05:00. */
+/** Minutes after the day reset, so 01:00 counts as *later* than 23:00 when reset is 05:00.
+ * Used by the start-time form: a time before the reset is the next calendar morning. */
 export function offsetAfterReset(time: string, reset: string): number {
   return (minutesOf(time) - minutesOf(reset) + 1440) % 1440;
 }
@@ -28,7 +28,6 @@ export function changeTiming(
   policy: PolicyName | undefined,
   current: SettingValue,
   next: SettingValue,
-  dayReset: string,
 ): Timing {
   if (current === next) return "unchanged";
   switch (policy) {
@@ -36,10 +35,6 @@ export function changeTiming(
       return Number(next) > Number(current) ? "now" : "next_day";
     case "LOWER_IS_STRICTER":
       return Number(next) < Number(current) ? "now" : "next_day";
-    case "EARLIER_IS_STRICTER":
-      return offsetAfterReset(String(next), dayReset) < offsetAfterReset(String(current), dayReset)
-        ? "now"
-        : "next_day";
     case "CLEARING_IS_STRICTER":
       return next === null ? "now" : "next_day";
     default:

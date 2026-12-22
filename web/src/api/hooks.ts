@@ -119,6 +119,22 @@ export function useStartDay() {
   });
 }
 
+/** Start today or tomorrow at a set time ("HH:MM"), or cancel it. Replaces the old auto-start. */
+export function useScheduleStart() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ studyDate, time }: { studyDate: string; time: string | null }) => {
+      const params = { path: { study_date: studyDate } };
+      return time === null
+        ? call(api.DELETE("/api/v1/days/{study_date}/scheduled-start", { params }))
+        : call(api.PUT("/api/v1/days/{study_date}/scheduled-start", { params, body: { time } }));
+    },
+    onSuccess: (status) => qc.setQueryData(keys.state, status),
+    onError: () => invalidate(keys.state),
+  });
+}
+
 export function useAddTask() {
   const invalidate = useInvalidate();
   return useMutation({
