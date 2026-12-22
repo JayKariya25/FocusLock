@@ -110,25 +110,25 @@ class ReportTest {
         val vm = MainViewModel(repo, MutableStateFlow(LockState()), {}, allowCleartext = true)
         server.enqueue(ok(reportJson()))
         vm.openReport()
-        var ui = settled(vm)
+        var ui = settled(vm) { it.data?.month == "2026-12" }
         assertTrue(ui.open)
         assertEquals("2026-12", ui.data?.month)
 
         server.enqueue(ok(reportJson(month = "2026-11", empty = true)))
         vm.showReportMonth("2026-11")
-        ui = settled(vm)
+        ui = settled(vm) { it.data?.month == "2026-11" }
         assertEquals("2026-11", ui.month)
         assertTrue(ui.data!!.days.isEmpty())
 
         server.enqueue(MockResponse.Builder().code(503).body("down").build())
         vm.showReportMonth("2026-12")
-        ui = settled(vm)
+        ui = settled(vm) { it.error != null }
         assertEquals("Can't reach the server. The report needs an internet connection.", ui.error)
         assertEquals("2026-11", ui.data?.month) // the last month stays on screen
 
         server.enqueue(ok(reportJson()))
         vm.retryReport()
-        ui = settled(vm)
+        ui = settled(vm) { it.error == null && it.data?.month == "2026-12" }
         assertNull(ui.error)
         assertEquals("2026-12", ui.data?.month)
         assertEquals(
@@ -141,7 +141,14 @@ class ReportTest {
         assertEquals(ReportUi(), vm.state.first { !it.report.open }.report)
     }
 
-    private suspend fun settled(vm: MainViewModel): ReportUi = withTimeout(5_000) {
-        vm.state.first { it.report.open && !it.report.loading }.report
-    }
+    /**
+     * Waits for the report to finish loading *with the expected outcome*. `vm.state` combines
+     * flows that emit on background threads, so right after an action it can still show the
+     * previous result, which is also "open and not loading". Waiting for any settled state made
+     * this test flaky on slow CI runners.
+     */
+    private suspend fun settled(vm: MainViewModel, outcome: (ReportUi) -> Boolean): ReportUi =
+        withTimeout(5_000) {
+            vm.state.first { it.report.open && !it.report.loading && outcome(it.report) }.report
+        }
 }

@@ -48,7 +48,15 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.systemProperty("robolectric.logging", "stderr") }
+            all {
+                it.systemProperty("robolectric.logging", "stderr")
+                // Print the assertion message and the exact line, so a CI failure is readable
+                // from the log alone (reports are only downloadable by the repo's admin).
+                it.testLogging {
+                    events("failed")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                }
+            }
         }
     }
 }
