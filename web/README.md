@@ -5,7 +5,7 @@ phone pick it up from the backend.
 
 | Page | What it does |
 |---|---|
-| **Today** | Start Day (with the "Are you sure you want to start the day?" confirmation), live lock state, **two progress bars** (yesterday's debt first, then today's target), optional task list |
+| **Today** | Start Day (with the "Are you sure you want to start the day?" confirmation) or a start time for today or tomorrow (one-off, changeable until it fires), live lock state, **two progress bars** (yesterday's debt first, then today's target), optional task list |
 | **Emergency** | Reason (≥ 20 characters) → 6-digit code shown once with a countdown; log book of every unlock (emergency, failsafe, target met) |
 | **Rules** | Allow/blocklist for websites and Mac apps, quick-add for common study apps, a badge showing when each rule takes effect |
 | **Settings** | Every setting. Before saving, each change is marked **applies now** (stricter) or **from tomorrow** (weaker). A scheduled change can be cancelled |
@@ -31,7 +31,8 @@ user you created via `python -m app.cli create-user`.
   no CORS setup is needed. Use `API_PROXY_TARGET=http://host:port npm run dev` for a different
   backend.
 - **Production build:** set `VITE_API_URL` (see `.env.example`) if the API is on another origin,
-  and add the dashboard's origin to the backend's `CORS_ORIGINS`. Hosting is decided in Phase 8.
+  and add the dashboard's origin to the backend's `CORS_ORIGINS`. See
+  [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md#3-dashboard).
 
 ## API types
 

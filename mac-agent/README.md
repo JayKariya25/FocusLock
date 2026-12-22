@@ -52,7 +52,8 @@ Otherwise **none** of those minutes count. Because of this, candidate minutes ar
 - A locked screen, screensaver or sleeping display never counts.
 
 **When the agent records:** only while the day is ACTIVE or MET (minutes after MET are kept
-for stats only), or once the auto-start time has passed. Before Start Day it records nothing.
+for stats only), or once a start time set on the dashboard has passed. Before the day starts
+it records nothing (there is no auto-start).
 If the backend has been unreachable for over 5 minutes, it keeps recording and queues the
 minutes in SQLite. The backend then decides what counts and accepts late minutes until the
 day closes (05:15).
