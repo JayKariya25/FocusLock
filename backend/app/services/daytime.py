@@ -25,9 +25,10 @@ def offset_after_reset(at: time, reset: time) -> int:
     return (at.hour * 60 + at.minute - reset.hour * 60 - reset.minute) % MINUTES_PER_DAY
 
 
-def auto_start_instant(day: date, reset: time, auto_start: time, tz: ZoneInfo) -> datetime:
-    local_date = day if auto_start >= reset else day + timedelta(days=1)
-    return boundary(local_date, auto_start, tz)
+def instant_in_day(day: date, reset: time, at: time, tz: ZoneInfo) -> datetime:
+    """Wall-clock time `at` within study day `day`: 02:00 is the next calendar morning."""
+    local_date = day if at >= reset else day + timedelta(days=1)
+    return boundary(local_date, at, tz)
 
 
 def floor_minute(instant: datetime) -> datetime:

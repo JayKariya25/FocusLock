@@ -1,17 +1,21 @@
 """The study-day state machine.
 
-    PENDING ──Start Day / auto-start──▶ ACTIVE ──verified >= required──▶ MET
+    PENDING ──Start Day / scheduled start──▶ ACTIVE ──verified >= required──▶ MET
                                           │
                        day ends (+ late grace) without meeting it
                                           ▼
                                        MISSED  → debt = required − verified carried forward
+
+A day only starts when the user presses Start Day or has set a start time for it (today or
+tomorrow, one day at a time, changeable until it fires). There is no daily auto-start: a day
+nobody starts still closes as MISSED with the whole requirement as debt.
 
 Rollover is lazy and idempotent: every request calls ensure_current_day(), which closes
 finished days (only after the late-heartbeat grace window) and opens the next ones. No cron
 job is needed, so a sleeping free-tier host catches up correctly on the next request.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select
@@ -21,6 +25,7 @@ from app.models import (
     ActivityRule,
     DayStatus,
     PendingSetting,
+    PlannedStart,
     StartSource,
     StudyDay,
     UnlockEvent,
@@ -29,9 +34,10 @@ from app.models import (
 )
 from app.services import settings_policy
 from app.services.daytime import (
-    auto_start_instant,
     boundary,
     compute_requirement,
+    instant_in_day,
+    offset_after_reset,
     study_date_for,
 )
 from app.services.errors import DomainError
@@ -93,7 +99,7 @@ def ensure_current_day(db: Session, user_id: int, now: datetime) -> StudyDay:
             deadline = close_deadline(day, settings)
             if now < deadline:
                 break
-            _maybe_auto_start(day, now)  # a day nobody started was auto-started at auto_start_at
+            _maybe_scheduled_start(day, now)  # a scheduled day nobody looked at still started
             _close_day(day, deadline)
         next_date = day.study_date + timedelta(days=1)
         _apply_due_changes(db, settings, next_date)
@@ -105,12 +111,13 @@ def ensure_current_day(db: Session, user_id: int, now: datetime) -> StudyDay:
     else:
         raise DomainError("catchup_limit", "Too many days to catch up on", 500)
 
-    _maybe_auto_start(day, now)
+    _maybe_scheduled_start(day, now)
     db.flush()
     return day
 
 
-def start_day(db: Session, user_id: int, now: datetime) -> StudyDay:
+def _open_day_for_changes(db: Session, user_id: int, now: datetime) -> StudyDay:
+    """Today's day, refusing while yesterday is still finalizing (05:00–05:15 by default)."""
     day = ensure_current_day(db, user_id, now)
     if now >= day.ends_at:
         settings = load_settings(db, user_id)
@@ -120,8 +127,17 @@ def start_day(db: Session, user_id: int, now: datetime) -> StudyDay:
             409,
             extra={"retry_at": close_deadline(day, settings).isoformat()},
         )
+    return day
+
+
+def _require_pending(day: StudyDay) -> None:
     if day.status != DayStatus.PENDING:
         raise DomainError("day_already_started", "Today's study day has already started.", 409)
+
+
+def start_day(db: Session, user_id: int, now: datetime) -> StudyDay:
+    day = _open_day_for_changes(db, user_id, now)
+    _require_pending(day)
     day.status = DayStatus.ACTIVE
     day.started_at = now
     day.start_source = StartSource.MANUAL
@@ -151,26 +167,83 @@ def recompute_requirement(day: StudyDay, settings: UserSettings) -> None:
     day.required_minutes = req.required
 
 
-def refresh_auto_start(day: StudyDay, settings: UserSettings, now: datetime) -> None:
-    """Apply an earlier auto-start time to today's still-pending day."""
-    if day.status != DayStatus.PENDING:
-        return
-    candidate = auto_start_instant(
-        day.study_date, settings.day_reset_time, settings.auto_start_time,
-        ZoneInfo(settings.timezone),
+# --- scheduled start ---------------------------------------------------------
+
+def schedule_start(
+    db: Session, user_id: int, now: datetime, study_date: date, at: time
+) -> datetime:
+    """Start `study_date` (today or tomorrow) at wall-clock time `at`. Replaces any earlier
+    time for that day. Returns the instant."""
+    day = _open_day_for_changes(db, user_id, now)
+    settings = load_settings(db, user_id)
+    if offset_after_reset(at, settings.day_reset_time) < settings.late_heartbeat_grace_minutes:
+        raise DomainError(
+            "too_early",
+            f"Pick a time at least {settings.late_heartbeat_grace_minutes} minutes after the "
+            f"{settings.day_reset_time:%H:%M} day reset.",
+            400,
+        )
+    instant = instant_in_day(study_date, settings.day_reset_time, at, ZoneInfo(settings.timezone))
+
+    if study_date == day.study_date:
+        _require_pending(day)
+        if instant <= now:
+            raise DomainError(
+                "time_passed", "That time has already passed today. Press Start Day instead.", 400
+            )
+        day.scheduled_start_at = instant
+    elif study_date == day.study_date + timedelta(days=1):
+        planned = _planned(db, user_id, study_date)
+        if planned is None:
+            db.add(PlannedStart(
+                user_id=user_id, study_date=study_date, start_at=instant, created_at=now,
+            ))
+        else:
+            planned.start_at, planned.created_at = instant, now
+    else:
+        raise DomainError("invalid_study_date", "You can only schedule today or tomorrow.", 400)
+    db.flush()
+    return instant
+
+
+def cancel_start(db: Session, user_id: int, now: datetime, study_date: date) -> None:
+    """Remove the start time for today or tomorrow. Allowed until it has fired."""
+    day = _open_day_for_changes(db, user_id, now)
+    if study_date == day.study_date:
+        _require_pending(day)
+        day.scheduled_start_at = None
+    elif study_date == day.study_date + timedelta(days=1):
+        if (planned := _planned(db, user_id, study_date)) is not None:
+            db.delete(planned)
+    else:
+        raise DomainError("invalid_study_date", "You can only schedule today or tomorrow.", 400)
+    db.flush()
+
+
+def next_planned_start(db: Session, user_id: int, after: date) -> PlannedStart | None:
+    """Tomorrow's start time, if one is set (for display; today's lives on the day)."""
+    return db.scalar(
+        select(PlannedStart)
+        .where(PlannedStart.user_id == user_id, PlannedStart.study_date > after)
+        .order_by(PlannedStart.study_date)
+        .limit(1)
     )
-    if candidate < day.auto_start_at:
-        day.auto_start_at = max(candidate, day.starts_at)
-        _maybe_auto_start(day, now)
 
 
 # --- internals ---------------------------------------------------------------
 
-def _maybe_auto_start(day: StudyDay, now: datetime) -> None:
-    if day.status == DayStatus.PENDING and now >= day.auto_start_at:
+def _planned(db: Session, user_id: int, study_date: date) -> PlannedStart | None:
+    return db.scalar(select(PlannedStart).where(
+        PlannedStart.user_id == user_id, PlannedStart.study_date == study_date
+    ))
+
+
+def _maybe_scheduled_start(day: StudyDay, now: datetime) -> None:
+    at = day.scheduled_start_at
+    if day.status == DayStatus.PENDING and at is not None and now >= at:
         day.status = DayStatus.ACTIVE
-        day.started_at = day.auto_start_at
-        day.start_source = StartSource.AUTO
+        day.started_at = at
+        day.start_source = StartSource.SCHEDULED
 
 
 def _close_day(day: StudyDay, closed_at: datetime) -> None:
@@ -192,9 +265,11 @@ def _open_day(
     ends_at = boundary(study_date + timedelta(days=1), settings.day_reset_time, tz)
     while ends_at <= starts_at + timedelta(hours=1):  # guard against odd timezone jumps
         ends_at += timedelta(days=1)
-    auto_start_at = auto_start_instant(
-        study_date, settings.day_reset_time, settings.auto_start_time, tz
-    )
+    # Tomorrow's start time, if one was set, moves onto the day now.
+    scheduled = None
+    if (planned := _planned(db, settings.user_id, study_date)) is not None:
+        scheduled = min(max(planned.start_at, starts_at), ends_at - timedelta(minutes=1))
+        db.delete(planned)
     req = compute_requirement(
         settings.daily_target_minutes, carried_debt, settings.max_required_minutes
     )
@@ -204,7 +279,7 @@ def _open_day(
         status=DayStatus.PENDING,
         starts_at=starts_at,
         ends_at=ends_at,
-        auto_start_at=min(max(auto_start_at, starts_at), ends_at - timedelta(minutes=1)),
+        scheduled_start_at=scheduled,
         target_minutes=req.target,
         carried_debt_minutes=carried_debt,
         debt_required_minutes=req.debt,

@@ -68,7 +68,6 @@ def test_setting_back_to_current_value_cancels_pending(api):
     ("face_presence_ratio", 0.5),
     ("face_grace_seconds", 240),
     ("repeat_call_window_seconds", 600),
-    ("auto_start_time", "10:00"),           # later auto-start = longer free morning
     ("late_heartbeat_grace_minutes", 30),
     ("payment_app_package", "com.example.pay"),
     ("timezone", "Asia/Dubai"),             # structural
@@ -91,7 +90,6 @@ def test_weakening_changes_are_deferred(api, field, value):
     ("otp_ttl_seconds", 120, 120),
     ("face_presence_ratio", 0.8, 0.8),
     ("repeat_call_threshold", 3, 3),
-    ("auto_start_time", "07:00", "07:00:00"),
     ("late_heartbeat_grace_minutes", 10, 10),
 ])
 def test_stricter_changes_apply_immediately(api, field, value, expected):
@@ -134,10 +132,9 @@ def test_only_dashboard_can_edit_settings(api):
     assert r.status_code == 403
 
 
-def test_earlier_auto_start_applies_to_todays_pending_day(api):
-    api.patch_settings(auto_start_time="06:30")
-    assert parse(api.state()["day"]["auto_start_at"]) == ist(2026, 3, 2, 6, 30)
-    assert api.at(ist(2026, 3, 2, 6, 30)).state()["day"]["status"] == "ACTIVE"
+def test_auto_start_setting_is_gone(api):
+    assert "auto_start_time" not in api.settings()["values"]
+    assert api.patch_settings(auto_start_time="06:30").status_code == 422
 
 
 def test_reset_time_change_moves_boundary_from_next_day(api):
@@ -151,7 +148,6 @@ def test_reset_time_change_moves_boundary_from_next_day(api):
 @pytest.mark.parametrize(("changes", "code"), [
     ({"daily_target_minutes": 700}, 422),                     # above cap (600)
     ({"max_required_minutes": 400}, 422),                     # pending cap below target
-    ({"auto_start_time": "05:10"}, 422),                      # inside the 15-min grace
     ({"failsafe_minutes": 100}, 422),                         # outside 120–180
     ({"repeat_call_threshold": 4}, 422),
     ({"daily_target_minutes": None}, 422),                    # null not allowed

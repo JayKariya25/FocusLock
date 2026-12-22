@@ -1,4 +1,4 @@
-"""Day lifecycle: Start Day, auto-start, debt carry-over, cap, and 'never unlock between days'."""
+"""Day lifecycle: Start Day, no auto-start, debt carry-over, cap, never unlocking between days."""
 
 from tests.helpers import ist, parse
 
@@ -16,7 +16,8 @@ def test_first_request_opens_pending_unlocked_day(api):
     assert s["progress"]["required_minutes"] == 420
     assert parse(s["day"]["starts_at"]) == ist(2026, 3, 2, 5, 0)
     assert parse(s["day"]["ends_at"]) == ist(2026, 3, 3, 5, 0)
-    assert parse(s["day"]["auto_start_at"]) == ist(2026, 3, 2, 8, 0)
+    assert s["day"]["scheduled_start_at"] is None
+    assert s["tomorrow_start_at"] is None
 
 
 def test_start_day_locks_and_only_counts_minutes_after_start(api):
@@ -38,16 +39,17 @@ def test_start_day_twice_is_rejected(api):
     assert r.json()["error"]["code"] == "day_already_started"
 
 
-def test_auto_start_at_0800_when_start_day_not_pressed(api):
-    assert api.at(ist(2026, 3, 2, 7, 59)).state()["day"]["status"] == "PENDING"
-    s = api.at(ist(2026, 3, 2, 8, 0)).state()
-    assert s["day"]["status"] == "ACTIVE"
-    assert s["day"]["start_source"] == "AUTO"
-    assert parse(s["day"]["started_at"]) == ist(2026, 3, 2, 8, 0)
-    assert s["lock"]["locked"] is True
+def test_a_day_nobody_starts_never_locks_but_ends_as_full_debt(api):
+    for hour in (8, 12, 23):
+        s = api.at(ist(2026, 3, 2, hour, 0)).state()
+        assert (s["day"]["status"], s["lock"]["locked"]) == ("PENDING", False)
+    hb = api.study(ist(2026, 3, 2, 22, 0), 30).json()
+    assert (hb["accepted"], hb["not_counted"]) == (0, 30)
 
-    hb = api.at(ist(2026, 3, 2, 8, 10)).study(ist(2026, 3, 2, 7, 50), 20).json()
-    assert (hb["accepted"], hb["not_counted"]) == (10, 10)
+    s = api.at(ist(2026, 3, 3, 5, 16)).state()
+    assert s["lock"]["reason"] == "CARRIED_DEBT"            # tomorrow starts locked
+    day = api.day("2026-03-02")
+    assert (day["status"], day["start_source"], day["debt_out_minutes"]) == ("MISSED", None, 420)
 
 
 def test_meeting_target_unlocks_and_logs_event(api):
@@ -127,20 +129,18 @@ def test_backend_asleep_for_days_catches_up_with_capped_debt(api):
     by_date = {d["study_date"]: d for d in api.days()}
     for d in ("2026-03-02", "2026-03-03", "2026-03-04"):
         assert by_date[d]["status"] == "MISSED"
-        assert by_date[d]["start_source"] == "AUTO"
+        assert by_date[d]["start_source"] is None            # nobody started them
     assert by_date["2026-03-02"]["debt_out_minutes"] == 420
     assert by_date["2026-03-03"]["written_off_minutes"] == 240
     assert by_date["2026-03-04"]["required_minutes"] == 600   # never above the cap
     assert by_date["2026-03-04"]["written_off_minutes"] == 420
 
 
-def test_after_met_day_morning_is_free_until_auto_start(api):
+def test_after_met_day_morning_is_free_until_start_day(api):
     _meet_target_on_march_2(api)
-    s = api.at(ist(2026, 3, 3, 6, 0)).state()
-    assert s["day"]["status"] == "PENDING"
-    assert s["lock"]["reason"] == "NOT_STARTED"
-    s = api.at(ist(2026, 3, 3, 8, 0)).state()
-    assert s["lock"]["reason"] == "STUDY_REQUIRED"
+    for hour in (6, 8, 11):
+        assert api.at(ist(2026, 3, 3, hour, 0)).state()["lock"]["reason"] == "NOT_STARTED"
+    assert api.start().json()["lock"]["reason"] == "STUDY_REQUIRED"
 
 
 def test_cannot_start_new_day_while_previous_is_finalizing(api):

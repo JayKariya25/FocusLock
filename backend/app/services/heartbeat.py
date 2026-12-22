@@ -4,7 +4,7 @@ The agent sends batches (normally the last minute; after an outage, everything i
 Each minute is classified:
   accepted    – stored and counted toward the open day
   duplicate   – that minute was already stored (retry, or a second Mac)
-  not_counted – before Start Day / auto-start, or belongs to a day that hasn't opened yet
+  not_counted – before the day started, or belongs to a day that hasn't opened yet
   rejected    – in the future, or belongs to a day that is already closed
 """
 

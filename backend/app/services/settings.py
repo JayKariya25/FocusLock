@@ -13,7 +13,6 @@ from app.services.study_day import (
     load_settings,
     next_effective_date,
     recompute_requirement,
-    refresh_auto_start,
 )
 
 
@@ -47,9 +46,7 @@ def update_settings(
     deferred: dict[str, Any] = {}
     for name, new_value in changes.items():
         current = getattr(settings, name)
-        if settings_policy.is_stricter_or_equal(
-            name, current, new_value, day_reset=settings.day_reset_time
-        ):
+        if settings_policy.is_stricter_or_equal(name, current, new_value):
             immediate[name] = new_value
         else:
             deferred[name] = new_value
@@ -106,5 +103,4 @@ def _apply_to_open_day(day, settings: UserSettings, fields: set[str], now: datet
         DayStatus.PENDING, DayStatus.ACTIVE
     ):
         recompute_requirement(day, settings)
-    if "auto_start_time" in fields:
-        refresh_auto_start(day, settings, now)
+

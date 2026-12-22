@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models import DayStatus, StudyDay, UnlockEvent, UnlockType, UserSettings
 from app.services.daytime import split_progress
-from app.services.study_day import ensure_current_day, load_settings
+from app.services.study_day import ensure_current_day, load_settings, next_planned_start
 
 
 class LockReason(StrEnum):
@@ -32,6 +32,7 @@ class Status:
     unlocked_until: datetime | None
     debt_done: int
     target_done: int
+    tomorrow_start_at: datetime | None = None  # a start time already set for tomorrow
 
     @property
     def finalizing(self) -> bool:
@@ -79,4 +80,6 @@ def compute_status(db: Session, user_id: int, now: datetime) -> Status:
     return Status(
         now=now, day=day, settings=settings, locked=locked, reason=reason,
         unlocked_until=unlocked_until, debt_done=debt_done, target_done=target_done,
+        tomorrow_start_at=planned.start_at
+        if (planned := next_planned_start(db, user_id, day.study_date)) else None,
     )

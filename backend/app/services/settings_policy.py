@@ -10,13 +10,10 @@ from enum import Enum, auto
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from app.services.daytime import offset_after_reset
-
 
 class Policy(Enum):
     HIGHER_IS_STRICTER = auto()
     LOWER_IS_STRICTER = auto()
-    EARLIER_IS_STRICTER = auto()   # a wall-clock time, compared relative to the day reset
     CLEARING_IS_STRICTER = auto()  # setting to None is stricter; any other change is weaker
     NEXT_DAY_ONLY = auto()         # structural: moves day boundaries, never applied mid-day
 
@@ -24,7 +21,6 @@ class Policy(Enum):
 FIELD_POLICY: dict[str, Policy] = {
     "timezone": Policy.NEXT_DAY_ONLY,
     "day_reset_time": Policy.NEXT_DAY_ONLY,
-    "auto_start_time": Policy.EARLIER_IS_STRICTER,
     "late_heartbeat_grace_minutes": Policy.LOWER_IS_STRICTER,
     "daily_target_minutes": Policy.HIGHER_IS_STRICTER,
     "max_required_minutes": Policy.HIGHER_IS_STRICTER,
@@ -42,10 +38,10 @@ FIELD_POLICY: dict[str, Policy] = {
 }
 
 EDITABLE_FIELDS: tuple[str, ...] = tuple(FIELD_POLICY)
-TIME_FIELDS = frozenset({"day_reset_time", "auto_start_time"})
+TIME_FIELDS = frozenset({"day_reset_time"})
 
 
-def is_stricter_or_equal(field: str, current: Any, new: Any, *, day_reset: time) -> bool:
+def is_stricter_or_equal(field: str, current: Any, new: Any) -> bool:
     if current == new:
         return True
     match FIELD_POLICY[field]:
@@ -53,8 +49,6 @@ def is_stricter_or_equal(field: str, current: Any, new: Any, *, day_reset: time)
             return new > current
         case Policy.LOWER_IS_STRICTER:
             return new < current
-        case Policy.EARLIER_IS_STRICTER:
-            return offset_after_reset(new, day_reset) < offset_after_reset(current, day_reset)
         case Policy.CLEARING_IS_STRICTER:
             return new is None
         case Policy.NEXT_DAY_ONLY:
@@ -78,12 +72,6 @@ def validate(values: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if values["daily_target_minutes"] > values["max_required_minutes"]:
         errors.append("daily_target_minutes must not exceed max_required_minutes")
-    offset = offset_after_reset(values["auto_start_time"], values["day_reset_time"])
-    if offset < values["late_heartbeat_grace_minutes"]:
-        errors.append(
-            "auto_start_time must be at least late_heartbeat_grace_minutes after day_reset_time "
-            "(the new day only opens once the previous one has closed)"
-        )
     try:
         ZoneInfo(values["timezone"])
     except (ZoneInfoNotFoundError, ValueError):

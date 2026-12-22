@@ -5,8 +5,8 @@ from datetime import date, time
 import pytest
 
 from app.services.daytime import (
-    auto_start_instant,
     compute_requirement,
+    instant_in_day,
     offset_after_reset,
     split_progress,
     study_date_for,
@@ -48,12 +48,12 @@ def test_split_progress_pays_debt_first(verified, expected):
     assert split_progress(verified, debt_required=180, target_required=420) == expected
 
 
-def test_auto_start_relative_to_reset():
+def test_wall_times_within_a_study_day():
     assert offset_after_reset(time(8, 0), RESET) == 180
     assert offset_after_reset(time(2, 0), RESET) == 21 * 60
-    assert auto_start_instant(date(2026, 3, 2), RESET, time(8, 0), IST) == ist(2026, 3, 2, 8)
-    # an "after midnight" auto start belongs to the next calendar date
-    assert auto_start_instant(date(2026, 3, 2), RESET, time(2, 0), IST) == ist(2026, 3, 3, 2)
+    assert instant_in_day(date(2026, 3, 2), RESET, time(8, 0), IST) == ist(2026, 3, 2, 8)
+    # an "after midnight" time belongs to the next calendar date
+    assert instant_in_day(date(2026, 3, 2), RESET, time(2, 0), IST) == ist(2026, 3, 3, 2)
 
 
 @pytest.mark.parametrize(("field", "current", "new", "stricter"), [
@@ -64,12 +64,10 @@ def test_auto_start_relative_to_reset():
     ("failsafe_minutes", 180, 120, False),
     ("otp_max_per_hour", 3, 5, False),
     ("face_presence_ratio", 0.7, 0.8, True),
-    ("auto_start_time", time(8), time(7), True),
-    ("auto_start_time", time(8), time(10), False),
     ("payment_app_package", "com.a.pay", None, True),
     ("payment_app_package", None, "com.a.pay", False),
     ("timezone", "Asia/Kolkata", "Asia/Dubai", False),
     ("daily_target_minutes", 420, 420, True),   # equal is never deferred
 ])
 def test_policy_classification(field, current, new, stricter):
-    assert is_stricter_or_equal(field, current, new, day_reset=RESET) is stricter
+    assert is_stricter_or_equal(field, current, new) is stricter
