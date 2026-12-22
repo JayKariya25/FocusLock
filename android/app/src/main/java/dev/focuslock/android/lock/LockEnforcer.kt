@@ -147,13 +147,13 @@ class LockEnforcer(
         }
     }
 
-    /** Wakes up exactly when an emergency window ends or the day auto-starts. */
+    /** Wakes up exactly when an emergency window ends or a scheduled start is due. */
     private fun scheduleNextChange(snap: SyncSnapshot, serverNow: Instant) {
         timer?.cancel()
         val status = snap.status ?: return
         val at = when (status.lock.reason) {
             "EMERGENCY_UNLOCK" -> status.lock.unlockedUntil
-            "NOT_STARTED" -> status.day.autoStartAt.takeIf { status.day.status == "PENDING" }
+            "NOT_STARTED" -> status.day.scheduledStartAt.takeIf { status.day.status == "PENDING" }
             else -> null
         } ?: return
         if (!at.isAfter(serverNow)) return

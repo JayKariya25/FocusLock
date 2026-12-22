@@ -41,11 +41,11 @@ internal fun showsLocked(lock: LockState, status: StatusOut): Boolean = when (lo
     LockDecision.Off -> status.lock.locked
 }
 
-/** Locked on the phone's own prediction (emergency window over / auto-start), not yet confirmed. */
+/** Locked on the phone's own prediction (emergency window over / scheduled start), not yet confirmed. */
 internal fun predictedLockLabel(lock: LockState, status: StatusOut): String? =
     if (lock.decision == LockDecision.Locked && !status.lock.locked) {
         if (status.lock.reason == "EMERGENCY_UNLOCK") "Locked again: the emergency window is over"
-        else "Locked: the day started automatically"
+        else "Locked: the day started at the time you set"
     } else null
 
 /** The apps Lock Task Mode allows: the phone app and the payment app chosen on the dashboard. */

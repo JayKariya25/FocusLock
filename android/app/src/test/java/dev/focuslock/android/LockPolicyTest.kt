@@ -8,6 +8,7 @@ import dev.focuslock.android.lock.LockDecision
 import dev.focuslock.android.lock.LockPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
@@ -29,9 +30,15 @@ class LockPolicyTest {
         assertTrue(LockPolicy.expectLocked(s, T0 + min(30)))
     }
 
-    @Test fun pendingDayAutoStartsLocally() {
+    @Test fun pendingDayWithoutAStartTimeNeverLocksOnItsOwn() {
+        val s = status(statusJson(locked = false, reason = "NOT_STARTED", dayStatus = "PENDING"))
+        assertNull(s.day.scheduledStartAt)
+        for (h in listOf(0L, 3L, 12L)) assertFalse(LockPolicy.expectLocked(s, T0 + min(h * 60)))
+    }
+
+    @Test fun scheduledStartLocksLocally() {
         val base = status(statusJson(locked = false, reason = "NOT_STARTED", dayStatus = "PENDING"))
-        val s = base.copy(day = base.day.copy(autoStartAt = T0 + min(60)))
+        val s = base.copy(day = base.day.copy(scheduledStartAt = T0 + min(60)))
         assertFalse(LockPolicy.expectLocked(s, T0))
         assertTrue(LockPolicy.expectLocked(s, T0 + min(60)))
         // After the day ends nothing is predicted: tomorrow may have no debt.

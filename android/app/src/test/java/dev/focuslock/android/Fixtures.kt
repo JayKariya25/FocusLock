@@ -14,6 +14,8 @@ fun statusJson(
     debtRequired: Int = 0,
     debtDone: Int = 0,
     targetDone: Int = 90,
+    scheduledStartAt: String? = null,
+    tomorrowStartAt: String? = null,
 ): String = """
 {
   "server_time": "$serverTime",
@@ -24,7 +26,7 @@ fun statusJson(
     "status": "$dayStatus",
     "starts_at": "2026-12-14T23:30:00Z",
     "ends_at": "2026-12-15T23:30:00Z",
-    "auto_start_at": "2026-12-15T02:30:00Z",
+    "scheduled_start_at": ${scheduledStartAt?.let { "\"$it\"" } ?: "null"},
     "started_at": "2026-12-15T03:00:00Z",
     "start_source": "MANUAL",
     "met_at": null,
@@ -43,7 +45,8 @@ fun statusJson(
     "locked": $locked,
     "reason": "$reason",
     "unlocked_until": ${unlockedUntil?.let { "\"$it\"" } ?: "null"}
-  }
+  },
+  "tomorrow_start_at": ${tomorrowStartAt?.let { "\"$it\"" } ?: "null"}
 }
 """.trimIndent()
 
@@ -51,7 +54,7 @@ fun settingsJson(version: Int = 3, timezone: String = "Asia/Kolkata") = """
 {
   "config_version": $version,
   "values": {
-    "timezone": "$timezone", "day_reset_time": "05:00:00", "auto_start_time": "08:00:00",
+    "timezone": "$timezone", "day_reset_time": "05:00:00",
     "late_heartbeat_grace_minutes": 15, "daily_target_minutes": 420, "max_required_minutes": 600,
     "emergency_unlock_minutes": 30, "otp_ttl_seconds": 300, "otp_max_attempts": 5,
     "otp_max_per_hour": 3, "failsafe_minutes": 180, "face_sample_seconds": 8,

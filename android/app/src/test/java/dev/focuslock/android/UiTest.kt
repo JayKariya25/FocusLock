@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -109,6 +110,23 @@ class UiTest {
         compose.onNodeWithText("Yesterday's debt").assertDoesNotExist()
     }
 
+    @Test fun pendingDayWaitsForStartDay() {
+        showStatus(snapshot(statusJson(locked = false, reason = "NOT_STARTED", dayStatus = "PENDING")))
+        compose.onNodeWithTag("day-start").performScrollTo()
+            .assertTextEquals("Starts when you press Start Day on the dashboard.")
+        compose.onNodeWithTag("tomorrow-start").assertDoesNotExist()
+    }
+
+    @Test fun scheduledStartsAreShown() {
+        showStatus(snapshot(statusJson(
+            locked = false, reason = "NOT_STARTED", dayStatus = "PENDING",
+            scheduledStartAt = "2026-12-15T04:30:00Z", tomorrowStartAt = "2026-12-16T01:30:00Z",
+        )))
+        compose.onNodeWithTag("day-start").performScrollTo()
+            .assertTextEquals("Starts at 10:00 (set on the dashboard), or earlier if you press Start Day.")
+        compose.onNodeWithTag("tomorrow-start").performScrollTo().assertTextEquals("Tomorrow starts at 07:00.")
+    }
+
     @Test fun emergencyWindowCountsDownOnServerTime() {
         // Phone clock is 60 s behind the server; 10 min left by server time.
         val snap = snapshot(
@@ -158,6 +176,15 @@ class UiTest {
         showStatus(snap, now = T0.plusSeconds(700), lock = LockState(LockDecision.Locked, deviceOwner = true))
         compose.onNodeWithText("Locked again: the emergency window is over").assertIsDisplayed()
         compose.onNodeWithTag("emergency-countdown").assertDoesNotExist()
+        compose.onNodeWithTag("otp-field").assertExists()
+    }
+
+    @Test fun scheduledStartShowsLockedBeforeTheServerConfirms() {
+        val snap = snapshot(statusJson(
+            locked = false, reason = "NOT_STARTED", dayStatus = "PENDING", scheduledStartAt = "2026-12-15T06:05:00Z",
+        ))
+        showStatus(snap, now = T0.plusSeconds(400), lock = LockState(LockDecision.Locked, deviceOwner = true))
+        compose.onNodeWithText("Locked: the day started at the time you set").assertIsDisplayed()
         compose.onNodeWithTag("otp-field").assertExists()
     }
 

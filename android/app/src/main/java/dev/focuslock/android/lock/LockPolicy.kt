@@ -23,7 +23,8 @@ object LockPolicy {
      * Would the backend answer "locked" right now? Usually that's just the last status, but
      * two changes are predicted locally so going offline can't dodge them:
      * - an emergency window ends at `unlocked_until`;
-     * - a day that hasn't been started auto-starts at `auto_start_at` (same rule as the backend).
+     * - a day with a start time set on the dashboard starts at `scheduled_start_at` (same rule
+     *   as the backend). Without one the day waits for Start Day: there is no auto-start.
      */
     fun expectLocked(status: StatusOut?, serverNow: Instant): Boolean {
         status ?: return false
@@ -31,8 +32,11 @@ object LockPolicy {
         if (lock.locked) return true
         return when (lock.reason) {
             "EMERGENCY_UNLOCK" -> lock.unlockedUntil?.let { !serverNow.isBefore(it) } ?: false
-            "NOT_STARTED" -> status.day.status == "PENDING" &&
-                !serverNow.isBefore(status.day.autoStartAt) && serverNow.isBefore(status.day.endsAt)
+            "NOT_STARTED" -> {
+                val start = status.day.scheduledStartAt
+                status.day.status == "PENDING" && start != null &&
+                    !serverNow.isBefore(start) && serverNow.isBefore(status.day.endsAt)
+            }
             else -> false
         }
     }

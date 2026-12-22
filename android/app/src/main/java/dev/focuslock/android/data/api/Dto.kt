@@ -55,7 +55,8 @@ data class DayOut(
     val status: String,
     @SerialName("starts_at") val startsAt: UtcInstant,
     @SerialName("ends_at") val endsAt: UtcInstant,
-    @SerialName("auto_start_at") val autoStartAt: UtcInstant,
+    /** Set on the dashboard for this day only; null = the day waits for Start Day. */
+    @SerialName("scheduled_start_at") val scheduledStartAt: UtcInstant? = null,
     @SerialName("started_at") val startedAt: UtcInstant? = null,
     @SerialName("start_source") val startSource: String? = null,
     @SerialName("met_at") val metAt: UtcInstant? = null,
@@ -93,6 +94,8 @@ data class StatusOut(
     val day: DayOut,
     val progress: ProgressOut,
     val lock: LockOut,
+    /** A start time already set for tomorrow (shown only; the phone acts on today's). */
+    @SerialName("tomorrow_start_at") val tomorrowStartAt: UtcInstant? = null,
 )
 
 // --- settings (only what the phone uses) -----------------------------------------------------

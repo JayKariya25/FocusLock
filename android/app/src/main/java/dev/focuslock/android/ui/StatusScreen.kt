@@ -222,14 +222,30 @@ private fun LockCard(
             )
         }
         status.day.startedAt?.let {
-            val auto = if (status.day.startSource == "AUTO") " (auto-start)" else ""
-            Text("Started at ${Format.time(it, zone)}$auto", style = MaterialTheme.typography.bodySmall)
+            val how = when (status.day.startSource) {
+                "SCHEDULED" -> " (at the time you set)"
+                "AUTO" -> " (auto-start)"
+                else -> ""
+            }
+            Text("Started at ${Format.time(it, zone)}$how", style = MaterialTheme.typography.bodySmall)
         }
         if (status.day.status == "PENDING") {
+            val start = status.day.scheduledStartAt
             Text(
-                "Starts automatically at ${Format.time(status.day.autoStartAt, zone)}, or when you press " +
-                    "Start Day on the dashboard.",
+                if (start != null) {
+                    "Starts at ${Format.time(start, zone)} (set on the dashboard), or earlier if you press Start Day."
+                } else {
+                    "Starts when you press Start Day on the dashboard."
+                },
                 style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("day-start"),
+            )
+        }
+        status.tomorrowStartAt?.let {
+            Text(
+                "Tomorrow starts at ${Format.time(it, zone)}.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("tomorrow-start"),
             )
         }
         if (status.finalizing) {
