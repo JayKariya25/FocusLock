@@ -133,8 +133,13 @@ typecheck and Android lint, builds the dashboard, and uploads a debug APK.
 In eight phases, each tested before the next. All lock behaviour was tried on an emulator
 before a real phone:
 
-1. Backend core · 2. Mac agent · 3. Web dashboard · 4. Android app (no lock yet) ·
-5. Android lock + recovery kill switch · 6. Call screening · 7. Monthly report ·
+1. Backend core
+2. Mac agent
+3. Web dashboard 
+4. Android app (no lock yet)
+5. Android lock + recovery kill switch
+6. Call screening
+7. Monthly report
 8. Polish: docs, screenshots, CI, and an optional start time instead of auto-start.
 
 ## License
