@@ -38,7 +38,8 @@ class StudyDay(Base):
 
     starts_at: Mapped[datetime]
     ends_at: Mapped[datetime]
-    auto_start_at: Mapped[datetime]
+    # Set from the dashboard for this one day ("start at 10:00"); null = only Start Day starts it.
+    scheduled_start_at: Mapped[datetime | None]
 
     target_minutes: Mapped[int]          # today's target (enforced part)
     carried_debt_minutes: Mapped[int]    # debt received from the previous day (raw)
@@ -54,6 +55,22 @@ class StudyDay(Base):
     met_at: Mapped[datetime | None]
     closed_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class PlannedStart(Base):
+    """A start time set for tomorrow, before tomorrow's study_days row exists.
+
+    Moved onto the day (scheduled_start_at) when that day opens, then deleted.
+    """
+
+    __tablename__ = "planned_starts"
+    __table_args__ = (UniqueConstraint("user_id", "study_date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    study_date: Mapped[date]
+    start_at: Mapped[datetime]
+    created_at: Mapped[datetime]
 
 
 class StudyMinute(Base):

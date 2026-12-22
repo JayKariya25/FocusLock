@@ -10,7 +10,7 @@ class DayOut(ApiModel):
     status: DayStatus
     starts_at: datetime
     ends_at: datetime
-    auto_start_at: datetime
+    scheduled_start_at: datetime | None  # set on the dashboard; null = waits for Start Day
     started_at: datetime | None
     start_source: StartSource | None
     met_at: datetime | None
@@ -46,6 +46,7 @@ class StatusOut(ApiModel):
     day: DayOut
     progress: ProgressOut
     lock: LockOut
+    tomorrow_start_at: datetime | None  # tomorrow's start time, if one is already set
 
     @classmethod
     def build(cls, status: Status) -> "StatusOut":
@@ -68,6 +69,7 @@ class StatusOut(ApiModel):
             ),
             lock=LockOut(locked=status.locked, reason=status.reason,
                          unlocked_until=status.unlocked_until),
+            tomorrow_start_at=status.tomorrow_start_at,
         )
 
 

@@ -5,6 +5,7 @@ from pydantic import Field
 
 from app.models import CallDirection, CallOutcome, UnlockType
 from app.schemas.common import ApiModel, InputModel, UtcDatetime
+from app.schemas.settings import WallTime
 from app.schemas.status import StatusOut
 
 # --- heartbeat -----------------------------------------------------------------
@@ -32,6 +33,10 @@ class HeartbeatOut(ApiModel):
 
 
 # --- tasks -----------------------------------------------------------------------
+
+
+class ScheduleStartIn(InputModel):
+    time: WallTime  # local wall-clock time; before the day reset means the next morning
 
 
 class TaskIn(InputModel):

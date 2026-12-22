@@ -1,14 +1,23 @@
+from datetime import date
+
 from fastapi import APIRouter, Query, Response
 from sqlalchemy import select
 
 from app.api.deps import AnyPrincipal, ClockDep, DbDep, MacDevice, UserPrincipal
 from app.models import StudyDay, Task
-from app.schemas.activity import HeartbeatIn, HeartbeatOut, TaskIn, TaskOut, TaskPatch
+from app.schemas.activity import (
+    HeartbeatIn,
+    HeartbeatOut,
+    ScheduleStartIn,
+    TaskIn,
+    TaskOut,
+    TaskPatch,
+)
 from app.schemas.status import DaySummaryOut, StatusOut
 from app.services.errors import DomainError
 from app.services.heartbeat import MinuteReport, ingest_minutes
 from app.services.lock_state import compute_status
-from app.services.study_day import ensure_current_day, start_day
+from app.services.study_day import cancel_start, ensure_current_day, schedule_start, start_day
 
 router = APIRouter(tags=["study day"])
 
@@ -25,6 +34,30 @@ def get_state(principal: AnyPrincipal, db: DbDep, clock: ClockDep) -> StatusOut:
 def start_current_day(principal: UserPrincipal, db: DbDep, clock: ClockDep) -> StatusOut:
     now = clock.now()
     start_day(db, principal.user_id, now)
+    status = compute_status(db, principal.user_id, now)
+    db.commit()
+    return StatusOut.build(status)
+
+
+@router.put("/days/{study_date}/scheduled-start", response_model=StatusOut)
+def set_scheduled_start(
+    study_date: date, body: ScheduleStartIn, principal: UserPrincipal, db: DbDep, clock: ClockDep,
+) -> StatusOut:
+    """Start today or tomorrow at a set time instead of pressing Start Day. One day only."""
+    now = clock.now()
+    schedule_start(db, principal.user_id, now, study_date, body.time)
+    status = compute_status(db, principal.user_id, now)
+    db.commit()
+    return StatusOut.build(status)
+
+
+@router.delete("/days/{study_date}/scheduled-start", response_model=StatusOut)
+def delete_scheduled_start(
+    study_date: date, principal: UserPrincipal, db: DbDep, clock: ClockDep,
+) -> StatusOut:
+    """Cancel a start time that hasn't fired yet (Jay's choice: changeable until then)."""
+    now = clock.now()
+    cancel_start(db, principal.user_id, now, study_date)
     status = compute_status(db, principal.user_id, now)
     db.commit()
     return StatusOut.build(status)

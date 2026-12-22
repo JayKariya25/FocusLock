@@ -12,7 +12,7 @@ from app.models.enums import (
     UnlockType,
 )
 from app.models.events import CallEvent, EmergencyContact, Otp, UnlockEvent
-from app.models.study import StudyDay, StudyMinute, Task
+from app.models.study import PlannedStart, StudyDay, StudyMinute, Task
 
 __all__ = [
     "SETTINGS_DEFAULTS",
@@ -28,6 +28,7 @@ __all__ = [
     "Otp",
     "PairingCode",
     "PendingSetting",
+    "PlannedStart",
     "RuleAction",
     "RuleKind",
     "StartSource",

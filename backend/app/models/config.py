@@ -13,7 +13,6 @@ from app.models.enums import RuleAction, RuleKind
 SETTINGS_DEFAULTS: dict[str, Any] = {
     "timezone": "Asia/Kolkata",
     "day_reset_time": time(5, 0),
-    "auto_start_time": time(8, 0),
     "late_heartbeat_grace_minutes": 15,
     "daily_target_minutes": 420,
     "max_required_minutes": 600,
@@ -60,7 +59,6 @@ class UserSettings(Base):
 
     timezone: Mapped[str] = _setting("timezone", type_=String(64))
     day_reset_time: Mapped[time] = _setting("day_reset_time")
-    auto_start_time: Mapped[time] = _setting("auto_start_time")
     late_heartbeat_grace_minutes: Mapped[int] = _setting("late_heartbeat_grace_minutes")
 
     daily_target_minutes: Mapped[int] = _setting("daily_target_minutes")

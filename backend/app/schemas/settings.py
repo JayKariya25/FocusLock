@@ -23,7 +23,6 @@ AndroidPackage = Annotated[
 class SettingsValues(ApiModel):
     timezone: str
     day_reset_time: time
-    auto_start_time: time
     late_heartbeat_grace_minutes: int
     daily_target_minutes: int
     max_required_minutes: int
@@ -46,7 +45,6 @@ class SettingsPatch(InputModel):
 
     timezone: str | None = Field(default=None, max_length=64)
     day_reset_time: WallTime | None = None
-    auto_start_time: WallTime | None = None
     late_heartbeat_grace_minutes: int | None = Field(default=None, ge=0, le=60)
     daily_target_minutes: int | None = Field(default=None, ge=30, le=1440)
     max_required_minutes: int | None = Field(default=None, ge=60, le=1440)

@@ -8,14 +8,15 @@ class DeviceKind(StrEnum):
 
 class DayStatus(StrEnum):
     PENDING = "PENDING"  # opened at day reset; counter not running yet
-    ACTIVE = "ACTIVE"    # started (manually or auto-start); counter running; phone locked
+    ACTIVE = "ACTIVE"    # started (Start Day or a scheduled start); counter running; phone locked
     MET = "MET"          # verified >= required; phone unlocked
     MISSED = "MISSED"    # closed without meeting the requirement; debt carried over
 
 
 class StartSource(StrEnum):
-    MANUAL = "MANUAL"
-    AUTO = "AUTO"
+    MANUAL = "MANUAL"        # Start Day pressed on the dashboard
+    SCHEDULED = "SCHEDULED"  # a start time set on the dashboard for that one day
+    AUTO = "AUTO"            # historical only: the daily auto-start removed before Phase 8
 
 
 class RuleKind(StrEnum):
