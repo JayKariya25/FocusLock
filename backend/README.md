@@ -34,7 +34,7 @@ Python is pinned to **3.13** in `pyproject.toml`, `.python-version`, and the `Do
 ```
 05:00  day opens ─┬─ no debt  → PENDING, phone unlocked
                   └─ has debt → PENDING, phone locked ("carried debt"), counter not running
-Start Day / 08:00 auto-start → ACTIVE: phone locked, verified minutes count
+Start Day / scheduled time   → ACTIVE: phone locked, verified minutes count
 verified ≥ required          → MET: phone unlocked
 05:00 next day               → day stops counting; late minutes accepted until 05:15
 05:15                        → day closes: MET, or MISSED with debt = required − verified
@@ -43,9 +43,14 @@ verified ≥ required          → MET: phone unlocked
 - `required = min(target + carried debt, cap)`; verified minutes pay the debt first, then the
   target (two progress bars). Debt above the cap is **written off** and kept for stats.
 - Extra study beyond `required` is recorded but gives no credit for tomorrow.
-- Minutes before Start Day / auto-start don't count.
+- Minutes before the start don't count.
+- **No auto-start.** A day starts only when you press Start Day or at a start time you set on
+  the dashboard for **today or tomorrow** (one day at a time, never repeating). You can change
+  or cancel it until it fires. A day nobody starts never locks the phone, but it still closes
+  as MISSED with the whole requirement as debt, so the next morning starts locked.
 - Rollover is lazy: every request runs `ensure_current_day()`, so no cron is needed and a
-  sleeping host catches up correctly (each skipped day is auto-started and missed).
+  sleeping host catches up correctly (each skipped day is missed; a scheduled one still
+  counts as started at its time).
 
 ## Monthly report
 
@@ -71,7 +76,6 @@ stored in `pending_settings` and take effect from the **next study day**.
 |---|---|
 | `daily_target_minutes`, `max_required_minutes`, `failsafe_minutes`, `face_presence_ratio`, `repeat_call_threshold` | higher |
 | `emergency_unlock_minutes`, `otp_ttl_seconds`, `otp_max_attempts`, `otp_max_per_hour`, `face_sample_seconds`, `face_grace_seconds`, `repeat_call_window_seconds`, `late_heartbeat_grace_minutes` | lower |
-| `auto_start_time` | earlier (relative to the day reset) |
 | `payment_app_package` | cleared |
 | `timezone`, `day_reset_time` | always next day (they move day boundaries) |
 
@@ -88,6 +92,7 @@ immediate; adding an **allow** starts tomorrow and removing a **block** ends ton
 | dashboard | `GET /devices`, `DELETE /devices/{id}` | list / revoke devices |
 | any | `GET /state` | lock state, reason, two progress bars, `config_version` |
 | dashboard | `POST /days/current/start` | Start Day |
+| dashboard | `PUT`/`DELETE /days/{date}/scheduled-start` | set (`{"time": "10:00"}`) or cancel today's or tomorrow's start time |
 | dashboard | `GET /days` | history incl. debt / written-off |
 | dashboard | `/days/current/tasks`, `/tasks/{id}` | optional checklist |
 | Mac agent | `POST /heartbeat` | batch of verified minutes (deduped per minute) |

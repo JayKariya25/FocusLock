@@ -28,7 +28,7 @@ avdmanager create avd -n FocusLock_API37 -k "system-images;android-37.0;google_a
 
 cd android
 echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
-./gradlew testDebugUnitTest      # 103 JVM tests (Robolectric), no emulator needed
+./gradlew testDebugUnitTest      # 107 JVM tests (Robolectric), no emulator needed
 ./gradlew installDebug           # builds and installs on the running emulator/phone
 ```
 
@@ -117,7 +117,7 @@ backend says locked       → Locked    (or Failsafe, see below)
 them:
 
 - An **emergency window** relocks at its `unlocked_until` on the server's clock.
-- A **day that hasn't started** locks at `auto_start_at`, the same rule as the backend.
+- A **day with a start time set on the dashboard** locks at `scheduled_start_at`, the same rule as the backend. Without one the phone waits for Start Day (there is no auto-start).
 
 **Failsafe (spec 4.5).** If the backend hasn't answered for `failsafe_minutes` (180 by
 default, set on the dashboard) of **phone-on time** while the phone should be locked, it
